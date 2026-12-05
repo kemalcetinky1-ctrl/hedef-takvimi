@@ -50,21 +50,37 @@ const cap = s => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1);
 // ---------- day logic ----------
 // habits keep a history: "since" = first day they count, "until" = first day they no longer count.
 // Adding/removing a habit therefore never breaks past days or streaks.
-const habitsOn = k => S.settings.habits.filter(h => (!h.since || h.since <= k) && (!h.until || k < h.until));
-const habits = () => habitsOn(key(today));
+const activeOn = k => S.settings.habits.filter(h => (!h.since || h.since <= k) && (!h.until || k < h.until));
+// weekly schedule with history: sched = [{ f: "YYYY-MM-DD" (from), d: [weekdays 0=Sun..6] }]; no entry yet → every day
+function hDays(h, k) { let c = null; (h.sched || []).forEach(e => { if (e.f <= k) c = e; }); return c ? c.d : [0, 1, 2, 3, 4, 5, 6]; }
+const onDay = (h, k) => hDays(h, k).includes(parse(k).getDay());
+const habitsOn = k => activeOn(k).filter(h => onDay(h, k));
+const habits = () => activeOn(key(today));
+function setHabitDays(h, days) { const k = key(today); h.sched = (h.sched || []).filter(e => e.f < k); h.sched.push({ f: k, d: [...new Set(days)].sort() }); }
 const smokeIds = () => new Set(S.settings.habits.filter(h => h.kind === "smoke").map(h => h.id));
 const start = () => parse(S.settings.start);
 function day(k) { return S.days[k] || null; }
 function ensureDay(k) { if (!S.days[k]) S.days[k] = { h: {}, tasks: [] }; const d = S.days[k]; d.h = d.h || {}; d.tasks = d.tasks || []; return d; }
 function cleanDay(k) { const d = S.days[k]; if (!d) return; if (!Object.keys(d.h || {}).length && !(d.tasks || []).length && !d.wake && !d.sleep && !d.note && !d.seeded) delete S.days[k]; }
-// add the daily routine to a day once (today or later only)
+// add the daily routine (once) and that weekday's program items (each once) to a day — today or later only
+const byTime = (a, b) => (a.time || "99:99").localeCompare(b.time || "99:99");
+const weekItems = k => ((S.settings.week || {})[parse(k).getDay()] || []);
 function seed(k) {
-  const r = S.settings.routine || []; if (!r.length || parse(k) < today) return;
-  const d = S.days[k]; if (d && d.seeded) return;
-  const x = ensureDay(k); x.seeded = true;
-  const have = new Set(x.tasks.map(y => y.t));
-  r.slice().sort((a, b) => (a.time || "").localeCompare(b.time || "")).forEach(it => { if (!have.has(it.t)) x.tasks.push({ id: uid(), t: it.t, time: it.time || "", done: false }); });
-  save();
+  if (parse(k) < today) return;
+  const r = S.settings.routine || [], w = weekItems(k); let ch = false;
+  const d = S.days[k];
+  if (r.length && !(d && d.seeded)) {
+    const x = ensureDay(k); x.seeded = true;
+    const have = new Set(x.tasks.map(y => y.t));
+    r.slice().sort(byTime).forEach(it => { if (!have.has(it.t)) x.tasks.push({ id: uid(), t: it.t, time: it.time || "", done: false }); });
+    ch = true;
+  }
+  if (w.length) {
+    const x = ensureDay(k); const got = new Set(x.wk || []); let add = false;
+    w.forEach(it => { if (got.has(it.id)) return; x.tasks.push({ id: uid(), t: it.t, time: it.time || "", done: false, wid: it.id }); got.add(it.id); add = true; });
+    if (add) { x.wk = [...got]; x.tasks.sort(byTime); ch = true; }
+  }
+  if (ch) save();
 }
 // streak length ending on each complete day → used to make long-streak ✗ bigger
 function runMap() { const m = {}; let run = 0, prev = null; Object.keys(S.days).filter(k => state(k) === 2).sort().forEach(k => { const d = parse(k); run = (prev && Math.round((d - prev) / 864e5) === 1) ? run + 1 : 1; m[k] = run; prev = d; }); return m; }
@@ -192,8 +208,8 @@ function renderToday() {
   $("planEmpty").hidden = !!(v.tasks && v.tasks.length);
   for (const f of ["wake", "sleep", "note"]) { const e = $(f); if (document.activeElement !== e) e.value = v[f] || ""; }
   // hero
-  const s = state(sel); const total = habits().length + (v.tasks || []).length;
-  const done = habits().filter(h => v.h && v.h[h.id]).length + (v.tasks || []).filter(x => x.done).length;
+  const s = state(sel); const hsel = habitsOn(sel); const total = hsel.length + (v.tasks || []).length;
+  const done = hsel.filter(h => v.h && v.h[h.id]).length + (v.tasks || []).filter(x => x.done).length;
   const p = s === 2 ? 1 : (total ? done / total : 0);
   const C = 2 * Math.PI * 44; $("arc").style.strokeDasharray = (C * p).toFixed(1) + " " + C.toFixed(1);
   $("bigPct").textContent = Math.round(p * 100) + "%";
@@ -263,10 +279,12 @@ function renderMonth() {
   $("mTitle").textContent = cap(monthName(s)) + " " + s.getFullYear(); $("mInfo").textContent = t("ofFull", { a: dn, b: tot }); $("mBar").style.width = (tot ? dn / tot * 100 : 0) + "%";
 }
 $("days").addEventListener("click", e => { const b = e.target.closest(".cell[data-k]"); if (b && !b.disabled) { sel = b.dataset.k; show("today"); } });
+function schedIn(h, m) { const s0 = parse(m); let n = 0; const d = new Date(s0); while (d.getMonth() === s0.getMonth()) { const k = key(d); if (inRange(d) && (!h.since || h.since <= k) && (!h.until || k < h.until) && onDay(h, k)) n++; d.setDate(d.getDate() + 1); } return n; }
 function renderBars() {
   const box = $("hbars"); box.textContent = ""; const el = daysIn(cur, false);
   const mEnd = key(new Date(parse(cur).getFullYear(), parse(cur).getMonth() + 1, 0));
   S.settings.habits.filter(h => (!h.since || h.since <= mEnd) && (!h.until || h.until > cur + "-01")).forEach(h => { let n = 0; for (const k in S.days) if (k.startsWith(cur) && S.days[k].h && S.days[k].h[h.id]) n++;
+    const el = schedIn(h, cur);
     const r = document.createElement("div"); r.className = "hrow"; const a = document.createElement("span"); a.textContent = h.name; const bar = document.createElement("span"); bar.className = "bar"; const i = document.createElement("i"); i.style.width = (el ? Math.min(100, n / el * 100) : 0) + "%"; bar.appendChild(i); const b = document.createElement("b"); b.textContent = t("habitsCount", { a: n, b: el }); r.append(a, bar, b); box.appendChild(r); });
 }
 function renderHeat() {
@@ -300,6 +318,115 @@ let gT;
 MF.forEach(f => $(f).addEventListener("input", () => { const m = gm; clearTimeout(gT); gT = setTimeout(() => { const v = {}; MF.forEach(x => { const val = $(x).value; if (val) v[x] = val; }); if (Object.keys(v).length) S.months[m] = v; else delete S.months[m]; save(); $("gSaved").textContent = t("saved"); }, 500); }));
 for (const f in YF) $(f).addEventListener("input", () => { const y = parse(gm).getFullYear(); clearTimeout(gT); gT = setTimeout(() => { const v = {}; for (const x in YF) { const val = $(x).value; if (val) v[YF[x]] = val; } if (Object.keys(v).length) S.years[y] = v; else delete S.years[y]; save(); }, 500); });
 
+// ---------- WEEKLY PLANNER (plan each day of a week freely; 🔁 items repeat every week) ----------
+const WD = [1, 2, 3, 4, 5, 6, 0];
+let wOff = 0; // weeks from the current week
+let popId = null, wAnim = "enter"; // one-shot animation hooks
+function monday(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; }
+function weekList(dow) { const W = S.settings.week = S.settings.week || {}; return W[dow] = W[dow] || []; }
+const dayName = (d, fmt) => d.toLocaleDateString(locale(), { weekday: fmt || "long" });
+function findTpl(wid) { const W = S.settings.week || {}; for (const k in W) { const it = (W[k] || []).find(x => x.id === wid); if (it) return [k, it]; } return [null, null]; }
+// keep unfinished, today-or-later copies of a repeating item in step with it (or drop them)
+function syncItem(it, gone, keep) {
+  Object.keys(S.days).forEach(k => { if (parse(k) < today || k === keep) return; const d = S.days[k];
+    d.tasks = (d.tasks || []).filter(tk => { if (tk.wid !== it.id || tk.done) return true; if (gone) return false; tk.t = it.t; tk.time = it.time || ""; return true; });
+    d.tasks.sort(byTime); cleanDay(k); });
+}
+function wkDays() { const ws = monday(today); ws.setDate(ws.getDate() + wOff * 7); return WD.map((_, i) => { const d = new Date(ws); d.setDate(ws.getDate() + i); return d; }); }
+function renderWeek() {
+  const days = wkDays(), ws = days[0], we = days[6];
+  const sameM = ws.getMonth() === we.getMonth();
+  $("wTitle").textContent = ws.toLocaleDateString(locale(), sameM ? { day: "numeric" } : { day: "numeric", month: "short" }) + " – " + we.toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
+  $("wPrev").disabled = ws <= monday(start()); $("wNow").hidden = wOff === 0;
+  const grid = $("wGrid"); grid.textContent = ""; let all = 0, done = 0;
+  days.forEach((d, i) => {
+    const k = key(d), dow = d.getDay(); if (d >= today) seed(k);
+    const list = ((S.days[k] || {}).tasks || []).slice().sort(byTime);
+    const past = d < today, isT = k === key(today), fut = d > today;
+    all += list.length; done += list.filter(x => x.done).length;
+    const col = el("div", "wday" + (isT ? " now" : "") + (past ? " past" : "")); col.style.setProperty("--i", i);
+    const hd = el("div", "whd"); hd.append(el("b", "", dayName(d)), el("span", "", d.toLocaleDateString(locale(), { day: "numeric", month: "short" }))); col.appendChild(hd);
+    const hs = habitsOn(k), hv = (S.days[k] || {}).h || {};
+    all += hs.length; done += hs.filter(h => hv[h.id]).length;
+    if (hs.length) { const hb = el("div", "whabs");
+      hs.forEach(h => { const on = !!hv[h.id]; const c = el("button", "whc" + (on ? " on" : "") + (popId === "h" + k + h.id ? " pop" : ""), h.name); c.type = "button"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", on ? "true" : "false"); c.disabled = fut;
+        c.onclick = () => { haptic(); const x = ensureDay(k); if (x.h[h.id]) delete x.h[h.id]; else { x.h[h.id] = true; popId = "h" + k + h.id; } cleanDay(k); save(); renderWeek(); }; hb.appendChild(c); });
+      col.appendChild(hb); }
+    const box = el("div", "witems");
+    if (!list.length && !hs.length) box.appendChild(el("p", "hint wfree", t("weekFree")));
+    list.forEach(tk => {
+      const row = el("div", "witem" + (tk.done ? " on" : "") + (popId === tk.id ? " pop" : ""));
+      const ck = el("button", "wck"); ck.type = "button"; ck.setAttribute("role", "checkbox"); ck.setAttribute("aria-checked", tk.done ? "true" : "false"); ck.setAttribute("aria-label", tk.t); ck.disabled = fut;
+      ck.onclick = () => { haptic(); tk.done = !tk.done; if (tk.done) popId = tk.id; save(); renderWeek(); };
+      const body = el("div", "wbody");
+      const tm = el("input", "wtm" + (tk.time ? "" : " empty")); tm.type = "time"; tm.value = tk.time || ""; tm.setAttribute("aria-label", tk.t);
+      tm.addEventListener("change", () => { tk.time = tm.value; const [, it] = tk.wid ? findTpl(tk.wid) : []; if (it) { it.time = tm.value; syncItem(it, false, k); } ensureDay(k).tasks.sort(byTime); save(); renderWeek(); });
+      const tx = el("textarea", "wtx"); tx.rows = 1; tx.value = tk.t; tx.maxLength = 100; tx.setAttribute("aria-label", tk.t);
+      const fit = () => { tx.style.height = "auto"; tx.style.height = tx.scrollHeight + "px"; }; tx.addEventListener("input", fit); requestAnimationFrame(fit);
+      tx.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); tx.blur(); } });
+      tx.addEventListener("change", () => { const v = tx.value.trim(); if (!v) { tx.value = tk.t; return; } tk.t = v; const [, it] = tk.wid ? findTpl(tk.wid) : []; if (it) { it.t = v; syncItem(it, false, k); } save(); });
+      body.append(tm, tx);
+      const tools = el("div", "wtools2");
+      const rp = el("button", "wrp" + (tk.wid && findTpl(tk.wid)[1] ? " on" : ""), "🔁"); rp.type = "button"; rp.setAttribute("aria-pressed", rp.classList.contains("on") ? "true" : "false"); rp.title = t(rp.classList.contains("on") ? "repeatOff" : "repeatOn"); rp.setAttribute("aria-label", rp.title + ": " + tk.t);
+      rp.onclick = () => {
+        const [dk, it] = tk.wid ? findTpl(tk.wid) : [];
+        if (it) { S.settings.week[dk] = S.settings.week[dk].filter(y => y.id !== it.id); syncItem(it, true, k); delete tk.wid; toast(t("repeatOffT")); }
+        else { const n = { id: uid(), t: tk.t, time: tk.time || "" }; weekList(dow).push(n); tk.wid = n.id; const x = ensureDay(k); x.wk = [...new Set([...(x.wk || []), n.id])]; toast(t("repeatOnT", { d: dayName(d) })); }
+        save(); renderWeek(); };
+      const x = el("button", "x wx", "✕"); x.type = "button"; x.setAttribute("aria-label", t("remove") + ": " + tk.t);
+      x.onclick = () => { const dd = ensureDay(k); dd.tasks = dd.tasks.filter(y => y.id !== tk.id); cleanDay(k); save(); renderWeek(); };
+      tools.append(rp, x); row.append(ck, body, tools); box.appendChild(row);
+    });
+    col.appendChild(box);
+    const f = el("form", "wadd"); const ti = el("input"); ti.type = "time"; ti.setAttribute("aria-label", "time");
+    const ni = el("input"); ni.type = "text"; ni.maxLength = 100; ni.placeholder = t("weekAdd"); ni.setAttribute("aria-label", t("weekAdd") + " " + dayName(d));
+    const ab = el("button", "btn", "+"); ab.setAttribute("aria-label", t("add"));
+    f.append(ti, ni, ab);
+    f.onsubmit = e => { e.preventDefault(); const v = ni.value.trim(); if (!v) return; const x = ensureDay(k); x.tasks.push({ id: uid(), t: v, time: ti.value, done: false }); x.tasks.sort(byTime); save();
+      renderWeek(); const nf = $("wGrid").children[i].querySelector(".wadd input[type=text]"); if (nf) nf.focus(); };
+    col.appendChild(f); grid.appendChild(col);
+  });
+  $("wSub").textContent = all ? t("weekDone", { a: done, b: all }) : "";
+  renderMx(); popId = null;
+  if (wAnim) { grid.className = "wgrid " + wAnim; wAnim = ""; } else grid.className = "wgrid";
+}
+// habit × weekday matrix: which days each habit is planned (applies from today)
+function renderMx() {
+  const box = $("wMx"); box.textContent = ""; const k = key(today); const base = monday(today);
+  const head = el("div", "mxr mxh"); head.appendChild(el("span"));
+  WD.forEach((dow, i) => { const d = new Date(base); d.setDate(base.getDate() + i); head.appendChild(el("span", "", dayName(d, "short").replace(".", ""))); });
+  box.appendChild(head);
+  habits().forEach(h => { const ds = hDays(h, k); const r = el("div", "mxr");
+    const nm = el("span", "mxn"); nm.title = h.name; nm.append(el("b", "", h.name), el("small", "", ds.length === 7 ? t("everyDay") : ds.length ? t("perWeek", { n: ds.length }) : t("noDay"))); r.appendChild(nm);
+    WD.forEach((dow, i) => { const on = ds.includes(dow); const d = new Date(base); d.setDate(base.getDate() + i);
+      const c = el("button", "mxc" + (on ? " on" : "") + (popId === "m" + h.id + dow ? " pop" : "")); c.type = "button"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", on ? "true" : "false"); c.setAttribute("aria-label", h.name + " · " + dayName(d));
+      c.innerHTML = "<i></i>";
+      c.onclick = () => { haptic(); const cur = hDays(h, k); const nx = on ? cur.filter(x => x !== dow) : [...cur, dow]; setHabitDays(h, nx); if (!on) popId = "m" + h.id + dow; save(); renderWeek(); };
+      r.appendChild(c); });
+    box.appendChild(r); });
+}
+$("wHabForm").onsubmit = e => { e.preventDefault(); const v = $("wHabIn").value.trim(); if (!v) return; S.settings.habits.push({ id: uid(), name: v, since: key(today) }); $("wHabIn").value = ""; save(); renderWeek(); };
+// copy this week's own (non-repeating) tasks to the same days next week, unfinished
+function copyNextWeek() {
+  let n = 0; wkDays().forEach(d => { const src = (S.days[key(d)] || {}).tasks || []; const nd = new Date(d); nd.setDate(d.getDate() + 7); const nk = key(nd);
+    const own = src.filter(tk => !tk.wid); if (!own.length) return; if (nd >= today) seed(nk); const x = ensureDay(nk); const have = new Set(x.tasks.map(y => (y.time || "") + "|" + y.t));
+    own.forEach(tk => { const sig = (tk.time || "") + "|" + tk.t; if (have.has(sig)) return; x.tasks.push({ id: uid(), t: tk.t, time: tk.time || "", done: false }); have.add(sig); n++; }); x.tasks.sort(byTime); });
+  save(); wOff++; wAnim = "from-r"; renderWeek(); toast(t("copiedWeek", { n }));
+}
+$("wPrev").onclick = () => { wOff--; wAnim = "from-l"; renderWeek(); };
+$("wNext").onclick = () => { wOff++; wAnim = "from-r"; renderWeek(); };
+$("wNow").onclick = () => { wAnim = wOff > 0 ? "from-l" : "from-r"; wOff = 0; renderWeek(); };
+$("wCopy").onclick = copyNextWeek;
+$("wPrint").onclick = () => { document.body.classList.add("printing"); document.title = t("weekPrintTitle"); setTimeout(() => { window.print(); document.body.classList.remove("printing"); document.title = t("appName"); }, 50); };
+// this week's plan, day by day, for the AI prompt
+function weekLines() {
+  const base = monday(today); const out = [];
+  WD.forEach((_, i) => { const d = new Date(base); d.setDate(base.getDate() + i); const k = key(d); if (d >= today) seed(k);
+    const l = ((S.days[k] || {}).tasks || []).slice().sort(byTime); if (!l.length) return;
+    out.push("- " + dayName(d) + ": " + l.map(it => (it.time ? it.time + " " : "") + it.t + (it.wid ? " (🔁)" : "")).join(", ")); });
+  return out.length ? [t("aiWeek"), ...out, ""] : [];
+}
+
 // ---------- AI prompt (user pastes it into their own AI app: no cost, no server) ----------
 function aiPrompt() {
   const s = S.settings, A = s.answers || {}, QS = t("QS"), parts = t("parts"), m = mkey(today);
@@ -308,8 +435,9 @@ function aiPrompt() {
     t("aiP1"), (A.goal || "").trim() || "-", "",
     t("aiP2", { w: A.wake || "-", s: A.sleep || "-", p: (parts[A.part || 0] || "").replace(/^\S+\s/, "") }), "",
     t("aiP3"), ...(yes.length ? yes : ["-"]), "",
-    t("aiP4"), ...habits().map(h => "- " + h.name), "",
+    t("aiP4"), ...habits().map(h => { const ds = hDays(h, key(today)); return "- " + h.name + (ds.length < 7 ? " " + t("aiDays", { d: WD.filter(x => ds.includes(x)).map(x => { const d = new Date(2024, 0, x === 0 ? 7 : x); return dayName(d, "short"); }).join(", ") }) : ""); }), "",
     t("aiP5"), ...(s.routine || []).slice().sort((a, b) => (a.time || "").localeCompare(b.time || "")).map(r => "- " + (r.time ? r.time + " " : "") + r.t), "",
+    ...weekLines(), 
     t("aiP6"), ((S.months[m] || {}).goals || "-").trim(), "",
     t("aiP7")];
   if (s.invest) L.splice(L.length - 1, 0, t("aiInv", { a: money2(s.invest.amount, s.invest.cur) }), "");
@@ -377,12 +505,12 @@ let resetArm = false;
 $("resetBtn").onclick = () => { if (!resetArm) { resetArm = true; $("resetBtn").textContent = t("resetConfirm"); return; } try { localStorage.removeItem(KEY); } catch (e) {} S = null; resetArm = false; showWelcome(); };
 
 // ---------- navigation ----------
-const VIEWS = { today: "v-today", cal: "v-cal", goals: "v-goals", set: "v-set" };
+const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
 let view = "today";
 function show(v) {
   view = v; for (const k in VIEWS) $(VIEWS[k]).hidden = k !== v;
   document.querySelectorAll(".tabs button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  if (v === "today") renderToday(); if (v === "cal") renderCal(); if (v === "goals") renderGoals(); if (v === "set") renderSettings();
+  if (v === "today") renderToday(); if (v === "week") { wAnim = "enter"; renderWeek(); } if (v === "cal") renderCal(); if (v === "goals") renderGoals(); if (v === "set") renderSettings();
   scrollTo(0, 0); try { history.replaceState(null, "", "#" + v); } catch (e) {}
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.v));

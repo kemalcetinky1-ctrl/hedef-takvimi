@@ -78,6 +78,25 @@
   </section>
 
   <!-- CALENDAR -->
+  <!-- WEEKLY PROGRAM -->
+  <section class="view" id="v-week" hidden>
+    <header class="top">
+      <div class="dnav">
+        <button class="ic" id="wPrev" data-ta="prevWeek">‹</button>
+        <div><h1 id="wTitle"></h1><p class="hint" id="wSub"></p></div>
+        <button class="ic" id="wNext" data-ta="nextWeek">›</button>
+      </div>
+      <p class="hint c" data-t="weekHint"></p>
+      <div class="wtools"><button class="chip" id="wNow" data-t="thisWeek"></button><button class="chip" id="wCopy" data-t="copyWeek"></button><button class="chip" id="wPrint" data-t="printWeek"></button></div>
+    </header>
+    <div class="card whab" id="wHab">
+      <div class="whabh"><h2 data-t="habDaysTitle"></h2><p class="hint" data-t="habDaysHint"></p></div>
+      <div class="wmx" id="wMx"></div>
+      <form class="row" id="wHabForm"><input type="text" id="wHabIn" data-tp="newHabit" maxlength="60"><button class="btn" data-t="add"></button></form>
+    </div>
+    <div class="wgrid" id="wGrid"></div>
+  </section>
+
   <section class="view" id="v-cal" hidden>
     <header class="top"><div class="brand"><span data-t="appName"></span></div><div class="motto" data-t="motto"></div></header>
     <div class="years" id="years"></div>
@@ -197,13 +216,14 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.6.0</p>
+      <p class="hint c">v1.7.0</p>
     </div>
   </section>
 </main>
 
 <nav class="tabs" id="tabs">
   <button data-v="today"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></svg><span data-t="tabToday"></span></button>
+  <button data-v="week"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16" rx="3"/><path d="M3.5 9.5h17M9.2 9.5v11M14.8 9.5v11M8 3v3M16 3v3"/></svg><span data-t="tabWeek"></span></button>
   <button data-v="cal"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span data-t="tabCalendar"></span></button>
   <button data-v="goals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/></svg><span data-t="tabGoals"></span></button>
   <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span data-t="tabSettings"></span></button>
