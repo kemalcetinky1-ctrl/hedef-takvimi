@@ -252,7 +252,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.9.0</p>
+      <p class="hint c">v1.9.1</p>
     </div>
   </section>
 </main>
@@ -285,6 +285,25 @@
     <h3 data-t="styPattern"></h3><div class="pts" id="styPat"></div>
     <p class="hint" id="styNote"></p>
     <div class="row2"><button class="btn" id="styAuto" data-t="styAuto"></button><button class="btn gold" id="styDone" data-t="styDone"></button></div>
+  </div>
+</div>
+<div class="ovl" id="ctOv" hidden>
+  <div class="sheet pk" role="dialog" aria-modal="true" aria-labelledby="ctH">
+    <button class="ix" id="ctClose" data-ta="close">✕</button>
+    <h2 id="ctH" data-t="ctTitle"></h2>
+    <p class="hint" data-t="ctHint"></p>
+    <h3 data-t="ctMode"></h3>
+    <div class="row2"><button class="chip" type="button" id="ctDark" data-t="ctDarkL"></button><button class="chip" type="button" id="ctLight" data-t="ctLightL"></button></div>
+    <div class="ctcols">
+      <label class="ctc"><input type="color" id="ctC1"><span data-t="ctC1"></span></label>
+      <label class="ctc"><input type="color" id="ctC2"><span data-t="ctC2"></span></label>
+      <label class="ctc"><input type="color" id="ctAcc"><span data-t="ctAcc"></span></label>
+    </div>
+    <h3 data-t="styPattern"></h3><div class="pts" id="ctPat"></div>
+    <h3 data-t="ctShare"></h3>
+    <div class="row2"><button class="btn" type="button" id="ctCopy" data-t="ctCopy"></button><button class="btn" type="button" id="ctPasteBtn" data-t="ctPaste"></button></div>
+    <form class="row" id="ctPasteF" hidden><input type="text" id="ctCode" data-tp="ctCodePh"><button class="btn" data-t="ctApply"></button></form>
+    <button class="btn gold" type="button" id="ctDone" data-t="styDone"></button>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>

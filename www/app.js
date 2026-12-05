@@ -126,7 +126,7 @@ const COLS = { red: "#FF6B6B", orange: "#FF9F43", yellow: "#F5C55A", green: "#3D
 const PATS = ["none", "dots", "stripes", "grid", "waves"];
 const STK = ["🏋️", "🏃", "⚽", "📚", "🎬", "🗣️", "🧘", "💧", "🕌", "🚭", "💰", "😴", "✍️", "🎯", "💻", "🎵", "🎨", "🍎", "🧹", "🌿", "👨‍👩‍👧", "☕", "📞", "🛒", "⭐", "🔥", "❤️", "🚀"];
 const DEF_RULES = [
-  { w: "spor, egzersiz, antrenman, koşu, koş, yürüyüş, gym, fitness, pilates, workout, exercise, sport", c: "red", i: "🏋️", p: "dots" },
+  { w: "spor, egzersiz, antrenman, koşu, koş, yürüyüş, gym, fitness, pilates, workout, exercise, sport, run", c: "red", i: "🏋️", p: "dots" },
   { w: "kitap, kitab, oku, book, read", c: "green", i: "📚", p: "stripes" },
   { w: "film, dizi, sinema, movie, series", c: "blue", i: "🎬", p: "grid" },
   { w: "ingilizce, almanca, dil, kelime, english, language, vocabulary", c: "yellow", i: "🗣️", p: "dots" },
@@ -627,10 +627,14 @@ function bgData() { try { return localStorage.getItem(BGKEY) || ""; } catch (e) 
 function applyTheme(anim) {
   let th = (S && S.settings.theme) || "night"; const img = bgData();
   if (th === "photo" && !img) th = "night";
-  const R = document.documentElement; R.dataset.theme = th;
+  const R = document.documentElement; const ct = S && S.settings.custom;
+  if (th === "custom" && !ct) th = "night";
+  CT_PROPS.forEach(k => R.style.removeProperty(k)); delete R.dataset.pat;
+  if (th === "custom") { th = ct.mode === "light" ? "light" : "night"; customVars(ct).forEach(([k, v]) => R.style.setProperty(k, v)); if (ct.pat && ct.pat !== "none") R.dataset.pat = ct.pat; }
+  R.dataset.theme = th;
   $("bgImg").style.backgroundImage = th === "photo" ? `url(${img})` : "";
   R.style.setProperty("--dim", (S && S.settings.bgDim) != null ? S.settings.bgDim : .55);
-  const m = document.querySelector('meta[name="theme-color"]'); const T = THEMES.find(x => x.id === th); if (m) m.content = T ? T.c : "#080C18";
+  const m = document.querySelector('meta[name="theme-color"]'); const T = THEMES.find(x => x.id === th); if (m) m.content = (S && S.settings.theme === "custom" && ct) ? ct.c2 : (T ? T.c : "#080C18");
   if (anim && !reduce) { document.body.classList.remove("themeflip"); void document.body.offsetWidth; document.body.classList.add("themeflip"); setTimeout(() => document.body.classList.remove("themeflip"), 700); }
 }
 function renderThemes() {
@@ -638,6 +642,10 @@ function renderThemes() {
   THEMES.forEach(T => { const b = el("button", "th"); b.type = "button"; b.setAttribute("aria-pressed", cur === T.id ? "true" : "false");
     const pv = el("span", "pv"); pv.style.background = T.bg; pv.style.setProperty("--pc", T.pc); pv.append(el("i"), el("i"), el("b", "", "✗"));
     b.append(pv, el("span", "", t("th_" + T.id))); b.onclick = () => { haptic(); S.settings.theme = T.id; save(); applyTheme(true); renderThemes(); }; g.appendChild(b); });
+  { const ct = S.settings.custom; const cb = el("button", "th"); cb.type = "button"; cb.setAttribute("aria-pressed", cur === "custom" ? "true" : "false");
+    const pv = el("span", "pv" + (ct ? "" : " ph"), ct ? "" : "🎨");
+    if (ct) { pv.style.background = `radial-gradient(120% 80% at 50% 0%,${ct.c1},transparent 70%),${ct.c2}`; pv.style.setProperty("--pc", ct.mode === "light" ? "rgba(255,255,255,.85)" : "rgba(255,255,255,.13)"); pv.style.setProperty("--pg", ct.acc); pv.append(el("i"), el("i"), el("b", "", "✗")); }
+    cb.append(pv, el("span", "", t("th_custom"))); cb.onclick = () => { haptic(); openCustom(); }; g.appendChild(cb); }
   const b = el("button", "th"); b.type = "button"; b.setAttribute("aria-pressed", cur === "photo" && img ? "true" : "false");
   const pv = el("span", "pv" + (img ? "" : " ph"), img ? "" : "📷"); if (img) { pv.style.background = `linear-gradient(rgba(6,9,20,.35),rgba(6,9,20,.35)),url(${img}) center/cover`; pv.style.setProperty("--pc", "rgba(12,16,30,.6)"); pv.append(el("i"), el("i"), el("b", "", "✗")); }
   b.append(pv, el("span", "", t("th_photo")));
@@ -659,6 +667,47 @@ $("bgIn").addEventListener("change", () => {
 });
 $("bgDim").addEventListener("input", () => { S.settings.bgDim = +$("bgDim").value; document.documentElement.style.setProperty("--dim", S.settings.bgDim); save(); });
 $("bgDel").onclick = () => { try { localStorage.removeItem(BGKEY); } catch (e) {} S.settings.theme = "night"; save(); applyTheme(true); renderThemes(); };
+
+// custom theme builder
+const CT_PROPS = ["--bg", "--bgfx", "--gold", "--gold2", "--ink", "--sheet", "--toast", "--bar"];
+const CT_DEF = { mode: "dark", c1: "#3B2A78", c2: "#0B0E1C", acc: "#F5C55A", pat: "none" };
+const hexOk = h => /^#[0-9a-f]{6}$/i.test(h || "");
+function mix(a, b, k) { const p = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); const x = p(a), y = p(b); return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join(""); }
+const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255); return .2126 * r + .7152 * g + .0722 * b; };
+function customVars(c) {
+  const light = c.mode === "light"; const P = { dots: `radial-gradient(rgba(var(--hi),.09) 1.3px,transparent 1.8px),`, grid: `linear-gradient(rgba(var(--hi),.06) 1px,transparent 1px),linear-gradient(90deg,rgba(var(--hi),.06) 1px,transparent 1px),`, stripes: `repeating-linear-gradient(135deg,rgba(var(--hi),.045) 0 10px,transparent 10px 22px),`, waves: `radial-gradient(circle at 50% 100%,transparent 9px,rgba(var(--hi),.07) 10px,rgba(var(--hi),.07) 11px,transparent 12px),` }[c.pat] || "";
+  const toRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(",");
+  return [["--bg", c.c2], ["--bgfx", `${P}radial-gradient(1000px 560px at 50% -10%,${c.c1} 0%,transparent 62%),radial-gradient(700px 480px at 100% 50%,${mix(c.c1, c.c2, .45)} 0%,transparent 60%)`],
+    ["--gold", c.acc], ["--gold2", mix(c.acc, light ? "#000000" : "#7a2a00", .25)], ["--ink", lum(c.acc) > .55 ? "#2B1A00" : "#FFFFFF"],
+    ["--sheet", mix(c.c2, light ? "#FFFFFF" : "#1A2240", .5)], ["--toast", mix(c.c2, light ? "#FFFFFF" : "#2A3360", .5)], ["--bar", toRgb(mix(c.c2, light ? "#FFFFFF" : "#000000", .2))]];
+}
+function openCustom() {
+  if (!S.settings.custom) S.settings.custom = Object.assign({}, CT_DEF);
+  S.settings.theme = "custom"; save(); applyTheme(true); drawCustom(); $("ctPasteF").hidden = true; $("ctOv").hidden = false; $("ctClose").focus();
+}
+function drawCustom() {
+  const c = S.settings.custom;
+  $("ctDark").setAttribute("aria-pressed", c.mode !== "light" ? "true" : "false"); $("ctLight").setAttribute("aria-pressed", c.mode === "light" ? "true" : "false");
+  $("ctC1").value = c.c1; $("ctC2").value = c.c2; $("ctAcc").value = c.acc;
+  const ps = $("ctPat"); ps.textContent = "";
+  PATS.forEach(p => { const b = el("button", "pt"); b.type = "button"; paint(b, { c: "blue", p }); b.style.setProperty("--tca", c.c2); b.style.setProperty("--tcb", "rgba(255,255,255,.25)"); b.dataset.p = p; b.appendChild(el("span", "", t("pat_" + p)));
+    b.setAttribute("aria-pressed", (c.pat || "none") === p ? "true" : "false"); b.onclick = () => { haptic(); c.pat = p; ctChanged(); }; ps.appendChild(b); });
+}
+function ctChanged() { save(); applyTheme(); drawCustom(); }
+$("ctDark").onclick = () => { const c = S.settings.custom; if (c.mode === "light") { c.mode = "dark"; c.c2 = "#0B0E1C"; c.c1 = mix(c.c1, "#000000", .3); } ctChanged(); };
+$("ctLight").onclick = () => { const c = S.settings.custom; if (c.mode !== "light") { c.mode = "light"; c.c2 = "#F7F3EA"; c.c1 = mix(c.c1, "#FFFFFF", .65); } ctChanged(); };
+[["ctC1", "c1"], ["ctC2", "c2"], ["ctAcc", "acc"]].forEach(([id, k]) => $(id).addEventListener("input", () => { S.settings.custom[k] = $(id).value; save(); applyTheme(); }));
+const ctCode = c => "HT1:" + btoa(JSON.stringify({ m: c.mode === "light" ? "l" : "d", a: c.c1, b: c.c2, x: c.acc, p: c.pat || "none" }));
+function ctParse(s) { try { const j = JSON.parse(atob(s.trim().replace(/^HT1:/i, ""))); const c = { mode: j.m === "l" ? "light" : "dark", c1: j.a, c2: j.b, acc: j.x, pat: PATS.includes(j.p) ? j.p : "none" }; return hexOk(c.c1) && hexOk(c.c2) && hexOk(c.acc) ? c : null; } catch (e) { return null; } }
+$("ctCopy").onclick = () => { const code = ctCode(S.settings.custom); (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(() => toast(t("ctCopied")), () => prompt("", code)); };
+$("ctPasteBtn").onclick = () => { $("ctPasteF").hidden = false; $("ctCode").focus(); };
+$("ctPasteF").onsubmit = e => { e.preventDefault(); const c = ctParse($("ctCode").value); if (!c) { toast(t("ctBad")); return; } S.settings.custom = c; $("ctCode").value = ""; $("ctPasteF").hidden = true; ctChanged(); toast(t("ctLoaded")); };
+const closeCustom = () => { $("ctOv").hidden = true; if (view === "set") renderThemes(); };
+$("ctDone").onclick = closeCustom; $("ctClose").onclick = closeCustom;
+$("ctOv").addEventListener("click", e => { if (e.target === $("ctOv")) closeCustom(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("ctOv").hidden) closeCustom(); });
+// a theme code in the link (?theme=HT1:...) offers that theme
+function ctFromLink() { try { const q = new URLSearchParams(location.search).get("theme"); if (q && S) { const c = ctParse(q); if (c) { S.settings.custom = c; S.settings.theme = "custom"; save(); applyTheme(); history.replaceState(null, "", location.pathname + location.hash); toast(t("ctLoaded")); } } } catch (e) {} }
 
 // ---------- navigation ----------
 const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
@@ -819,7 +868,7 @@ $("instCopy").onclick = () => { const u = location.origin + location.pathname; (
   (function f(tm) { x.clearRect(0, 0, W, H); st.forEach(s => { x.globalAlpha = .25 + .35 * Math.sin(tm / 900 + s.p) ** 2; x.fillStyle = "#C9D6FF"; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.3); x.fill(); }); requestAnimationFrame(f); })(0); })();
 
 // ---------- boot ----------
-if (load()) { applyTheme(); applyLang(S.settings.lang); const h = (location.hash || "").slice(1); if (VIEWS[h]) view = h; renderAll(); }
+if (load()) { ctFromLink(); applyTheme(); applyLang(S.settings.lang); const h = (location.hash || "").slice(1); if (VIEWS[h]) view = h; renderAll(); }
 else showWelcome();
 if (!NATIVE && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (NATIVE && PL.App) PL.App.addListener("backButton", () => { if (!$("welcome").hidden || view === "today") PL.App.exitApp(); else show("today"); });

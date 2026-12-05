@@ -458,3 +458,14 @@ html[data-theme=photo] .card{backdrop-filter:blur(10px);-webkit-backdrop-filter:
 .themeflip .app{animation:thFlip .6s cubic-bezier(.2,.9,.3,1)}
 @keyframes thFlip{0%{opacity:.2;transform:perspective(1200px) rotateY(-14deg) scale(.96)}100%{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.themeflip .app{animation:none}}
+
+/* custom theme builder */
+html[data-pat=dots] body{background-size:20px 20px,auto,auto,auto}
+html[data-pat=grid] body{background-size:26px 26px,26px 26px,auto,auto,auto}
+html[data-pat=waves] body{background-size:28px 16px,auto,auto,auto}
+.ctcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ctc{display:grid;gap:6px;justify-items:center;font-size:.78rem;color:var(--soft);text-align:center;cursor:pointer}
+.ctc input{appearance:none;-webkit-appearance:none;width:100%;height:52px;border:2px solid var(--line);border-radius:14px;padding:0;background:none;cursor:pointer}
+.ctc input::-webkit-color-swatch-wrapper{padding:0}.ctc input::-webkit-color-swatch{border:0;border-radius:12px}.ctc input::-moz-color-swatch{border:0;border-radius:12px}
+#ctOv{background:rgba(4,6,14,.35);backdrop-filter:none;-webkit-backdrop-filter:none}
+#ctOv .sheet{max-height:78vh}
