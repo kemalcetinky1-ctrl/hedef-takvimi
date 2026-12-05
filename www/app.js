@@ -415,7 +415,7 @@ function renderWeek() {
       const fit = () => { tx.style.height = "auto"; tx.style.height = tx.scrollHeight + "px"; }; tx.addEventListener("input", fit); requestAnimationFrame(fit);
       tx.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); tx.blur(); } });
       tx.addEventListener("change", () => { const v = tx.value.trim(); if (!v) { tx.value = tk.t; return; } tk.t = v; const [, it] = tk.wid ? findTpl(tk.wid) : []; if (it) { it.t = v; syncItem(it, false, k); } save(); });
-      const tsk = stk(tst, "wstk"); if (tsk) { const top = el("div", "wtop"); top.append(tm, tsk); body.append(top, tx); } else body.append(tm, tx);
+      const top = el("div", "wtop"); top.appendChild(tm); const tsk = stk(tst, "wstk"); if (tsk) top.appendChild(tsk); body.append(top, tx);
       const tools = el("div", "wtools2");
       const rp = el("button", "wrp" + (tk.wid && findTpl(tk.wid)[1] ? " on" : ""), "🔁"); rp.type = "button"; rp.setAttribute("aria-pressed", rp.classList.contains("on") ? "true" : "false"); rp.title = t(rp.classList.contains("on") ? "repeatOff" : "repeatOn"); rp.setAttribute("aria-label", rp.title + ": " + tk.t);
       rp.onclick = () => {
@@ -427,7 +427,7 @@ function renderWeek() {
       x.onclick = () => { const dd = ensureDay(k); dd.tasks = dd.tasks.filter(y => y.id !== tk.id); cleanDay(k); save(); renderWeek(); };
       const pb = el("button", "wrp wpal", "🎨"); pb.type = "button"; pb.title = t("styPick"); pb.setAttribute("aria-label", t("styPick") + ": " + tk.t);
       pb.onclick = () => openPick({ kind: "tag", key: nz(tk.t), label: tk.t });
-      tools.append(rp, pb, x); row.append(ck, body, tools); box.appendChild(row);
+      tools.append(rp, pb, x); top.appendChild(tools); row.append(ck, body); box.appendChild(row);
     });
     col.appendChild(box);
     const f = el("form", "wadd"); const ti = el("input"); ti.type = "time"; ti.setAttribute("aria-label", "time");
@@ -526,7 +526,7 @@ function renderSettings() {
     const tx = document.createElement("input"); tx.type = "text"; tx.value = it.t; tx.maxLength = 100; tx.setAttribute("aria-label", it.t); tx.addEventListener("change", () => { it.t = tx.value.trim() || it.t; save(); });
     const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", t("remove") + ": " + it.t); x.onclick = () => { S.settings.routine = R.filter(y => y.id !== it.id); save(); renderSettings(); };
     r.append(tm, tx, x); rb.appendChild(r); });
-  renderRules();
+  renderRules(); renderThemes();
 }
 $("routineForm").onsubmit = e => { e.preventDefault(); const v = $("rIn").value.trim(); if (!v) return; (S.settings.routine = S.settings.routine || []).push({ id: uid(), time: $("rTime").value, t: v }); $("rIn").value = ""; $("rTime").value = ""; save(); renderSettings(); };
 $("redoBtn").onclick = () => wizard(true);
@@ -609,6 +609,56 @@ $("ruleForm").onsubmit = e => { e.preventDefault(); const v = $("ruleIn").value.
   R.unshift({ id: uid(), w: v, c: ks[R.length % ks.length], i: "⭐", p: "dots" }); $("ruleIn").value = ""; save(); renderRules(); openPick({ kind: "rule", rule: R[0] }); };
 $("ruleReset").onclick = () => { delete S.settings.rules; save(); renderRules(); toast(t("styResetT")); };
 $("quoteOn").onclick = () => { S.settings.noQuote = !S.settings.noQuote; if (!S.settings.noQuote) delete S.settings.noQuote; save(); renderRules(); };
+
+// ---------- themes (+ own photo background) ----------
+const BGKEY = "hedefTakvimi:bg";
+const THEMES = [
+  { id: "night", bg: "linear-gradient(160deg,#1B2757,#080C18 70%)", pc: "rgba(255,255,255,.13)", c: "#080C18" },
+  { id: "light", bg: "linear-gradient(160deg,#FFE7B8,#F6F1E7 55%,#DDE7FF)", pc: "rgba(255,255,255,.9)", c: "#F6F1E7" },
+  { id: "paper", bg: "linear-gradient(rgba(70,110,200,.2) 1px,transparent 1px) 0 0/9px 9px,linear-gradient(90deg,rgba(70,110,200,.2) 1px,transparent 1px) 0 0/9px 9px,#FBFAF5", pc: "rgba(255,255,255,.92)", c: "#FBFAF5" },
+  { id: "pink", bg: "linear-gradient(160deg,#FFD3E5,#FCEFF4 55%,#E5DAFF)", pc: "rgba(255,255,255,.9)", c: "#FCEFF4" },
+  { id: "forest", bg: "linear-gradient(160deg,#14492F,#07130E 70%)", pc: "rgba(255,255,255,.13)", c: "#07130E" },
+  { id: "ocean", bg: "linear-gradient(160deg,#0F4A63,#061219 70%)", pc: "rgba(255,255,255,.13)", c: "#061219" },
+  { id: "sunset", bg: "linear-gradient(160deg,#6A2148,#7A3A16 45%,#140A16 85%)", pc: "rgba(255,255,255,.13)", c: "#140A16" },
+  { id: "coffee", bg: "linear-gradient(160deg,#4A2E1A,#130D09 70%)", pc: "rgba(255,255,255,.13)", c: "#130D09" },
+  { id: "black", bg: "#000", pc: "rgba(255,255,255,.12)", c: "#000000" }
+];
+function bgData() { try { return localStorage.getItem(BGKEY) || ""; } catch (e) { return ""; } }
+function applyTheme(anim) {
+  let th = (S && S.settings.theme) || "night"; const img = bgData();
+  if (th === "photo" && !img) th = "night";
+  const R = document.documentElement; R.dataset.theme = th;
+  $("bgImg").style.backgroundImage = th === "photo" ? `url(${img})` : "";
+  R.style.setProperty("--dim", (S && S.settings.bgDim) != null ? S.settings.bgDim : .55);
+  const m = document.querySelector('meta[name="theme-color"]'); const T = THEMES.find(x => x.id === th); if (m) m.content = T ? T.c : "#080C18";
+  if (anim && !reduce) { document.body.classList.remove("themeflip"); void document.body.offsetWidth; document.body.classList.add("themeflip"); setTimeout(() => document.body.classList.remove("themeflip"), 700); }
+}
+function renderThemes() {
+  const g = $("thGrid"); g.textContent = ""; const cur = S.settings.theme || "night"; const img = bgData();
+  THEMES.forEach(T => { const b = el("button", "th"); b.type = "button"; b.setAttribute("aria-pressed", cur === T.id ? "true" : "false");
+    const pv = el("span", "pv"); pv.style.background = T.bg; pv.style.setProperty("--pc", T.pc); pv.append(el("i"), el("i"), el("b", "", "✗"));
+    b.append(pv, el("span", "", t("th_" + T.id))); b.onclick = () => { haptic(); S.settings.theme = T.id; save(); applyTheme(true); renderThemes(); }; g.appendChild(b); });
+  const b = el("button", "th"); b.type = "button"; b.setAttribute("aria-pressed", cur === "photo" && img ? "true" : "false");
+  const pv = el("span", "pv" + (img ? "" : " ph"), img ? "" : "📷"); if (img) { pv.style.background = `linear-gradient(rgba(6,9,20,.35),rgba(6,9,20,.35)),url(${img}) center/cover`; pv.style.setProperty("--pc", "rgba(12,16,30,.6)"); pv.append(el("i"), el("i"), el("b", "", "✗")); }
+  b.append(pv, el("span", "", t("th_photo")));
+  b.onclick = () => { haptic(); if (!img) { $("bgIn").click(); return; } S.settings.theme = "photo"; save(); applyTheme(true); renderThemes(); };
+  g.appendChild(b);
+  $("thPhoto").hidden = !(cur === "photo" && img);
+  $("bgDim").value = S.settings.bgDim != null ? S.settings.bgDim : .55;
+}
+$("bgIn").addEventListener("change", () => {
+  const f = $("bgIn").files[0]; $("bgIn").value = ""; if (!f) return;
+  const url = URL.createObjectURL(f); const im = new Image();
+  im.onload = () => { try {
+      const M = 1600, k = Math.min(1, M / Math.max(im.width, im.height)); const c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); let q = .82, d = c.toDataURL("image/jpeg", q); while (d.length > 900000 && q > .4) { q -= .12; d = c.toDataURL("image/jpeg", q); }
+      localStorage.setItem(BGKEY, d); S.settings.theme = "photo"; save(); applyTheme(true); renderThemes(); toast(t("bgOk"));
+    } catch (e) { toast(t("bgErr")); } URL.revokeObjectURL(url); };
+  im.onerror = () => { URL.revokeObjectURL(url); toast(t("bgErr")); };
+  im.src = url;
+});
+$("bgDim").addEventListener("input", () => { S.settings.bgDim = +$("bgDim").value; document.documentElement.style.setProperty("--dim", S.settings.bgDim); save(); });
+$("bgDel").onclick = () => { try { localStorage.removeItem(BGKEY); } catch (e) {} S.settings.theme = "night"; save(); applyTheme(true); renderThemes(); };
 
 // ---------- navigation ----------
 const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
@@ -769,7 +819,7 @@ $("instCopy").onclick = () => { const u = location.origin + location.pathname; (
   (function f(tm) { x.clearRect(0, 0, W, H); st.forEach(s => { x.globalAlpha = .25 + .35 * Math.sin(tm / 900 + s.p) ** 2; x.fillStyle = "#C9D6FF"; x.beginPath(); x.arc(s.x, s.y, s.r, 0, 6.3); x.fill(); }); requestAnimationFrame(f); })(0); })();
 
 // ---------- boot ----------
-if (load()) { applyLang(S.settings.lang); const h = (location.hash || "").slice(1); if (VIEWS[h]) view = h; renderAll(); }
+if (load()) { applyTheme(); applyLang(S.settings.lang); const h = (location.hash || "").slice(1); if (VIEWS[h]) view = h; renderAll(); }
 else showWelcome();
 if (!NATIVE && "serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (NATIVE && PL.App) PL.App.addListener("backButton", () => { if (!$("welcome").hidden || view === "today") PL.App.exitApp(); else show("today"); });

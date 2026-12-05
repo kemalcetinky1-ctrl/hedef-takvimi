@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="bgimg" id="bgImg" aria-hidden="true"></div>
 <canvas class="sky" id="sky" aria-hidden="true"></canvas>
 
 <div class="welcome" id="welcome" hidden>
@@ -178,6 +179,16 @@
       <div class="langs" id="sLangs" role="radiogroup"></div>
       <label class="fld"><span data-t="name"></span><input type="text" id="sName" data-tp="namePh"></label>
     </div>
+    <div class="card" id="themeCard">
+      <h2 data-t="themeT"></h2>
+      <p class="hint" data-t="themeH"></p>
+      <div class="thg" id="thGrid"></div>
+      <div class="thx" id="thPhoto" hidden>
+        <label class="fld"><span data-t="bgDim"></span><input type="range" id="bgDim" min="0.1" max="0.85" step="0.05"></label>
+        <div class="row2"><label class="btn" for="bgIn" data-t="bgChange"></label><button class="btn" type="button" id="bgDel" data-t="bgDel"></button></div>
+      </div>
+      <input type="file" id="bgIn" accept="image/*" hidden>
+    </div>
     <div class="card" id="instCard" hidden>
       <h2 data-t="instCardT"></h2>
       <p class="hint" data-t="instCardH"></p>
@@ -241,7 +252,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.8.0</p>
+      <p class="hint c">v1.9.0</p>
     </div>
   </section>
 </main>
