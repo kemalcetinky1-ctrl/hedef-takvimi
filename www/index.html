@@ -40,6 +40,11 @@
       <button class="btn gold" id="instGo" data-t="instBtn"></button>
       <button class="ix" id="instX" data-ta="instLater">✕</button>
     </div>
+    <figure class="qcard" id="qCard" hidden>
+      <figcaption class="qcat" id="qCat"></figcaption>
+      <blockquote class="qtx" id="qTx"></blockquote>
+      <button class="ix qnext" id="qNext" data-ta="qNext">↻</button>
+    </figure>
     <div class="hero" id="hero">
       <div class="big-cell" id="bigCell"><span class="f"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" class="trk"/><circle cx="50" cy="50" r="44" class="arc" id="arc"/></svg><b id="bigPct">0%</b></span><span class="b"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 9 L31 31 M31 9 L9 31"/></svg></span></div>
       <p class="hstat" id="hStat"></p>
@@ -212,6 +217,14 @@
       <button class="btn" id="redoBtn" data-t="redo"></button>
       <p class="hint" data-t="redoHint"></p>
     </div>
+    <div class="card" id="ruleCard">
+      <h2 data-t="styCardT"></h2>
+      <button class="ck" type="button" role="switch" id="quoteOn"><span class="bx"></span><span data-t="quoteOn"></span></button>
+      <p class="hint" data-t="styCardH"></p>
+      <div class="rules" id="ruleEd"></div>
+      <form class="row" id="ruleForm"><input type="text" id="ruleIn" data-tp="styNewRule" maxlength="160"><button class="btn" data-t="add"></button></form>
+      <button class="link" type="button" id="ruleReset" data-t="styReset"></button>
+    </div>
     <div class="card" id="remCard" hidden>
       <h2 data-t="remind"></h2>
       <button class="ck" type="button" role="switch" id="remOn"><span class="bx"></span><span data-t="remindOn"></span></button>
@@ -228,7 +241,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.7.1</p>
+      <p class="hint c">v1.8.0</p>
     </div>
   </section>
 </main>
@@ -251,9 +264,22 @@
     <button class="btn gold" id="instCopy" data-t="instCopy" hidden></button>
   </div>
 </div>
+<div class="ovl" id="styOv" hidden>
+  <div class="sheet pk" role="dialog" aria-modal="true" aria-labelledby="styH">
+    <button class="ix" id="styClose" data-ta="close">✕</button>
+    <h2 id="styH"></h2>
+    <div class="pkstage"><div class="pkprev" id="styPrev"></div></div>
+    <h3 data-t="styColor"></h3><div class="sws" id="styCols"></div>
+    <h3 data-t="stySticker"></h3><div class="sks" id="styStk"></div>
+    <h3 data-t="styPattern"></h3><div class="pts" id="styPat"></div>
+    <p class="hint" id="styNote"></p>
+    <div class="row2"><button class="btn" id="styAuto" data-t="styAuto"></button><button class="btn gold" id="styDone" data-t="styDone"></button></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="i18n.js"></script>
 <script src="plan.js"></script>
+<script src="quotes.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -111,15 +111,54 @@ function streaks() {
 let toastT;
 function toast(m) { const e = $("toast"); e.textContent = m; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2200); }
 function haptic() { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} }
-function checkRow(label, on, onToggle, onRemove) {
+function checkRow(label, on, onToggle, onRemove, st) {
   const row = document.createElement("div"); row.className = onRemove ? "ckrow" : "";
   const b = document.createElement("button"); b.className = "ck"; b.type = "button"; b.setAttribute("role", "checkbox"); b.setAttribute("aria-checked", on ? "true" : "false");
-  const bx = document.createElement("span"); bx.className = "bx"; const tx = document.createElement("span"); tx.textContent = label; b.append(bx, tx);
+  const bx = document.createElement("span"); bx.className = "bx"; const tx = document.createElement("span"); tx.textContent = label; b.append(bx); const sk = stk(st); if (sk) b.append(sk); b.append(tx); paint(b, st); if (st && st.i) b.classList.add("hasstk");
   b.onclick = () => { haptic(); onToggle(); };
   if (!onRemove) return b;
   const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", t("remove") + ": " + label); x.onclick = onRemove;
   row.append(b, x); return row;
 }
+
+// ---------- colors, stickers, patterns (templates by keyword + per-item overrides) ----------
+const COLS = { red: "#FF6B6B", orange: "#FF9F43", yellow: "#F5C55A", green: "#3DDC84", teal: "#2ED3B7", blue: "#5B9BFF", purple: "#A78BFA", pink: "#FF7EB6" };
+const PATS = ["none", "dots", "stripes", "grid", "waves"];
+const STK = ["🏋️", "🏃", "⚽", "📚", "🎬", "🗣️", "🧘", "💧", "🕌", "🚭", "💰", "😴", "✍️", "🎯", "💻", "🎵", "🎨", "🍎", "🧹", "🌿", "👨‍👩‍👧", "☕", "📞", "🛒", "⭐", "🔥", "❤️", "🚀"];
+const DEF_RULES = [
+  { w: "spor, egzersiz, antrenman, koşu, koş, yürüyüş, gym, fitness, pilates, workout, exercise, sport", c: "red", i: "🏋️", p: "dots" },
+  { w: "kitap, kitab, oku, book, read", c: "green", i: "📚", p: "stripes" },
+  { w: "film, dizi, sinema, movie, series", c: "blue", i: "🎬", p: "grid" },
+  { w: "ingilizce, almanca, dil, kelime, english, language, vocabulary", c: "yellow", i: "🗣️", p: "dots" },
+  { w: "meditasyon, nefes, rahatla, yoga, meditat, breath, relax", c: "purple", i: "🧘", p: "waves" },
+  { w: "su iç, su ic, water", c: "teal", i: "💧", p: "waves" },
+  { w: "namaz, dua, pray", c: "teal", i: "🕌", p: "none" },
+  { w: "sigara, smok", c: "orange", i: "🚭", p: "none" },
+  { w: "yatırım, harcama, birikim, bütçe, invest, spend, saving, budget", c: "yellow", i: "💰", p: "grid" },
+  { w: "çalış, ders, sınav, odak, proje, study, focus, exam, work", c: "orange", i: "🎯", p: "stripes" },
+  { w: "içerik, yazı, yaz, video, content, write, post", c: "pink", i: "✍️", p: "dots" },
+  { w: "uyku, uyu, yat, sleep, bed", c: "purple", i: "😴", p: "none" },
+  { w: "aile, anne, baba, sevdik, arkadaş, family, friend", c: "pink", i: "❤️", p: "waves" },
+  { w: "bakım, cilt, duş, care, skin", c: "green", i: "🌿", p: "none" }
+];
+const nz = s => (s || "").toLocaleLowerCase("tr").replace(/ı/g, "i").replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
+const rules = () => (S && S.settings.rules) || DEF_RULES;
+function myRules() { if (!S.settings.rules) S.settings.rules = DEF_RULES.map(r => Object.assign({ id: uid() }, r)); return S.settings.rules; }
+function autoSty(text) { const n = " " + nz(text); for (const r of rules()) { if (r.w.split(",").map(nz).some(w => w && n.includes(" " + w))) return { c: r.c, i: r.i, p: r.p }; } return null; }
+function styleOf(text) { const tg = (S.settings.tags || {})[nz(text)]; return tg || autoSty(text); }
+function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function paint(e, st) {
+  if (!st) return e; const c = COLS[st.c];
+  if (c) { e.classList.add("sty"); e.style.setProperty("--tc", c); e.style.setProperty("--tca", rgba(c, .15)); e.style.setProperty("--tcb", rgba(c, .32)); e.style.setProperty("--tcl", rgba(c, .6)); e.dataset.p = st.p || "none"; }
+  return e;
+}
+function stk(st, cls) { const s = el("span", "stk" + (cls ? " " + cls : ""), (st && st.i) || ""); s.setAttribute("aria-hidden", "true"); return st && st.i ? s : null; }
+
+// ---------- daily quote ----------
+const QCAT = { m: "qM", d: "qD", g: "qG" };
+const dayNo = k => Math.round(parse(k).getTime() / 864e5);
+function quoteFor(k, off = 0) { const Q = window.QUOTES || []; if (!Q.length) return null; const q = Q[(((dayNo(k) + off) * 7) % Q.length + Q.length) % Q.length]; return { c: q.c, t: locale() === "tr" ? q.tr : q.en }; }
+const showQuotes = () => !S.settings.noQuote;
 
 // ---------- challenge share card ----------
 const APP_URL = "kemalcetinky1-ctrl.github.io/hedef-takvimi";
@@ -201,11 +240,12 @@ function renderToday() {
   const v = day(sel) || {};
   // habits
   const hc = $("hChecks"); hc.textContent = "";
-  habitsOn(sel).forEach(h => hc.appendChild(checkRow(h.name, v.h && v.h[h.id], () => { const x = ensureDay(sel); if (x.h[h.id]) delete x.h[h.id]; else x.h[h.id] = true; cleanDay(sel); changed(); })));
+  habitsOn(sel).forEach(h => hc.appendChild(checkRow(h.name, v.h && v.h[h.id], () => { const x = ensureDay(sel); if (x.h[h.id]) delete x.h[h.id]; else x.h[h.id] = true; cleanDay(sel); changed(); }, null, styleOf(h.name))));
   // tasks
   const tc = $("tChecks"); tc.textContent = "";
-  (v.tasks || []).forEach(task => tc.appendChild(checkRow((task.time ? task.time + " · " : "") + task.t, task.done, () => { task.done = !task.done; changed(); }, () => { const x = ensureDay(sel); x.tasks = x.tasks.filter(y => y.id !== task.id); cleanDay(sel); changed(); })));
+  (v.tasks || []).forEach(task => tc.appendChild(checkRow((task.time ? task.time + " · " : "") + task.t, task.done, () => { task.done = !task.done; changed(); }, () => { const x = ensureDay(sel); x.tasks = x.tasks.filter(y => y.id !== task.id); cleanDay(sel); changed(); }, styleOf(task.t))));
   $("planEmpty").hidden = !!(v.tasks && v.tasks.length);
+  renderQuote();
   for (const f of ["wake", "sleep", "note"]) { const e = $(f); if (document.activeElement !== e) e.value = v[f] || ""; }
   // hero
   const s = state(sel); const hsel = habitsOn(sel); const total = hsel.length + (v.tasks || []).length;
@@ -226,6 +266,15 @@ function renderToday() {
   renderToday.armed = true;
   const m = mkey(today), dn = daysIn(m, true); $("sMonth").textContent = dn ? Math.round(fullIn(m) / dn * 100) + "%" : "–";
 }
+let qOff = 0, qKey = "", qAnim = "";
+function renderQuote() {
+  const card = $("qCard"); card.hidden = !showQuotes(); if (card.hidden) return;
+  if (qKey !== sel) { if (qKey) qAnim = "qin"; qKey = sel; qOff = 0; }
+  const q = quoteFor(sel, qOff); if (!q) { card.hidden = true; return; }
+  $("qCat").textContent = t(QCAT[q.c]); $("qTx").textContent = q.t; card.dataset.c = q.c;
+  card.classList.remove("qin", "qflip"); if (qAnim) { void card.offsetWidth; card.classList.add(qAnim); qAnim = ""; }
+}
+$("qNext").onclick = () => { haptic(); qOff++; qAnim = "qflip"; renderQuote(); };
 function shiftDay(n) { const d = parse(sel); d.setDate(d.getDate() + n); if (d < start()) return; sel = key(d); renderToday(); }
 $("dareBtn").onclick = () => { haptic(); shareCard(); };
 $("dPrev").onclick = () => shiftDay(-1); $("dNext").onclick = () => shiftDay(1); $("dToday").onclick = () => { sel = key(today); renderToday(); };
@@ -346,16 +395,17 @@ function renderWeek() {
     all += list.length; done += list.filter(x => x.done).length;
     const col = el("div", "wday" + (isT ? " now" : "") + (past ? " past" : "")); col.style.setProperty("--i", i);
     const hd = el("div", "whd"); hd.append(el("b", "", dayName(d)), el("span", "", d.toLocaleDateString(locale(), { day: "numeric", month: "short" }))); col.appendChild(hd);
+    if (showQuotes()) { const q = quoteFor(k); if (q) { const qp = el("p", "wq"); qp.dataset.c = q.c; qp.title = t(QCAT[q.c]); qp.textContent = q.t; col.appendChild(qp); } }
     const hs = habitsOn(k), hv = (S.days[k] || {}).h || {};
     all += hs.length; done += hs.filter(h => hv[h.id]).length;
     if (hs.length) { const hb = el("div", "whabs");
-      hs.forEach(h => { const on = !!hv[h.id]; const c = el("button", "whc" + (on ? " on" : "") + (popId === "h" + k + h.id ? " pop" : ""), h.name); c.type = "button"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", on ? "true" : "false"); c.disabled = fut;
+      hs.forEach(h => { const on = !!hv[h.id]; const c = el("button", "whc" + (on ? " on" : "") + (popId === "h" + k + h.id ? " pop" : "")); const hst = styleOf(h.name); const hsk = stk(hst); if (hsk) c.appendChild(hsk); c.appendChild(document.createTextNode(h.name)); paint(c, hst); c.type = "button"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", on ? "true" : "false"); c.disabled = fut;
         c.onclick = () => { haptic(); const x = ensureDay(k); if (x.h[h.id]) delete x.h[h.id]; else { x.h[h.id] = true; popId = "h" + k + h.id; } cleanDay(k); save(); renderWeek(); }; hb.appendChild(c); });
       col.appendChild(hb); }
     const box = el("div", "witems");
     if (!list.length && !hs.length) box.appendChild(el("p", "hint wfree", t("weekFree")));
     list.forEach(tk => {
-      const row = el("div", "witem" + (tk.done ? " on" : "") + (popId === tk.id ? " pop" : ""));
+      const row = el("div", "witem" + (tk.done ? " on" : "") + (popId === tk.id ? " pop" : "")); const tst = styleOf(tk.t); paint(row, tst);
       const ck = el("button", "wck"); ck.type = "button"; ck.setAttribute("role", "checkbox"); ck.setAttribute("aria-checked", tk.done ? "true" : "false"); ck.setAttribute("aria-label", tk.t); ck.disabled = fut;
       ck.onclick = () => { haptic(); tk.done = !tk.done; if (tk.done) popId = tk.id; save(); renderWeek(); };
       const body = el("div", "wbody");
@@ -365,7 +415,7 @@ function renderWeek() {
       const fit = () => { tx.style.height = "auto"; tx.style.height = tx.scrollHeight + "px"; }; tx.addEventListener("input", fit); requestAnimationFrame(fit);
       tx.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); tx.blur(); } });
       tx.addEventListener("change", () => { const v = tx.value.trim(); if (!v) { tx.value = tk.t; return; } tk.t = v; const [, it] = tk.wid ? findTpl(tk.wid) : []; if (it) { it.t = v; syncItem(it, false, k); } save(); });
-      body.append(tm, tx);
+      const tsk = stk(tst, "wstk"); if (tsk) { const top = el("div", "wtop"); top.append(tm, tsk); body.append(top, tx); } else body.append(tm, tx);
       const tools = el("div", "wtools2");
       const rp = el("button", "wrp" + (tk.wid && findTpl(tk.wid)[1] ? " on" : ""), "🔁"); rp.type = "button"; rp.setAttribute("aria-pressed", rp.classList.contains("on") ? "true" : "false"); rp.title = t(rp.classList.contains("on") ? "repeatOff" : "repeatOn"); rp.setAttribute("aria-label", rp.title + ": " + tk.t);
       rp.onclick = () => {
@@ -375,7 +425,9 @@ function renderWeek() {
         save(); renderWeek(); };
       const x = el("button", "x wx", "✕"); x.type = "button"; x.setAttribute("aria-label", t("remove") + ": " + tk.t);
       x.onclick = () => { const dd = ensureDay(k); dd.tasks = dd.tasks.filter(y => y.id !== tk.id); cleanDay(k); save(); renderWeek(); };
-      tools.append(rp, x); row.append(ck, body, tools); box.appendChild(row);
+      const pb = el("button", "wrp wpal", "🎨"); pb.type = "button"; pb.title = t("styPick"); pb.setAttribute("aria-label", t("styPick") + ": " + tk.t);
+      pb.onclick = () => openPick({ kind: "tag", key: nz(tk.t), label: tk.t });
+      tools.append(rp, pb, x); row.append(ck, body, tools); box.appendChild(row);
     });
     col.appendChild(box);
     const f = el("form", "wadd"); const ti = el("input"); ti.type = "time"; ti.setAttribute("aria-label", "time");
@@ -397,7 +449,9 @@ function renderMx() {
   WD.forEach((dow, i) => { const d = new Date(base); d.setDate(base.getDate() + i); head.appendChild(el("span", "", dayName(d, "short").replace(".", ""))); });
   box.appendChild(head);
   habits().forEach(h => { const ds = hDays(h, k); const r = el("div", "mxr");
-    const nm = el("span", "mxn"); nm.title = h.name; nm.append(el("b", "", h.name), el("small", "", ds.length === 7 ? t("everyDay") : ds.length ? t("perWeek", { n: ds.length }) : t("noDay"))); r.appendChild(nm);
+    const hst = styleOf(h.name); paint(r, hst);
+    const nm = el("button", "mxn"); nm.type = "button"; nm.title = t("styPick") + ": " + h.name; const nb = el("b"); const nsk = stk(hst); if (nsk) nb.appendChild(nsk); nb.appendChild(document.createTextNode(h.name));
+    nm.append(nb, el("small", "", ds.length === 7 ? t("everyDay") : ds.length ? t("perWeek", { n: ds.length }) : t("noDay"))); nm.onclick = () => openPick({ kind: "tag", key: nz(h.name), label: h.name }); r.appendChild(nm);
     WD.forEach((dow, i) => { const on = ds.includes(dow); const d = new Date(base); d.setDate(base.getDate() + i);
       const c = el("button", "mxc" + (on ? " on" : "") + (popId === "m" + h.id + dow ? " pop" : "")); c.type = "button"; c.setAttribute("role", "checkbox"); c.setAttribute("aria-checked", on ? "true" : "false"); c.setAttribute("aria-label", h.name + " · " + dayName(d));
       c.innerHTML = "<i></i>";
@@ -472,6 +526,7 @@ function renderSettings() {
     const tx = document.createElement("input"); tx.type = "text"; tx.value = it.t; tx.maxLength = 100; tx.setAttribute("aria-label", it.t); tx.addEventListener("change", () => { it.t = tx.value.trim() || it.t; save(); });
     const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", t("remove") + ": " + it.t); x.onclick = () => { S.settings.routine = R.filter(y => y.id !== it.id); save(); renderSettings(); };
     r.append(tm, tx, x); rb.appendChild(r); });
+  renderRules();
 }
 $("routineForm").onsubmit = e => { e.preventDefault(); const v = $("rIn").value.trim(); if (!v) return; (S.settings.routine = S.settings.routine || []).push({ id: uid(), time: $("rTime").value, t: v }); $("rIn").value = ""; $("rTime").value = ""; save(); renderSettings(); };
 $("redoBtn").onclick = () => wizard(true);
@@ -503,6 +558,57 @@ $("importIn").onchange = async e => { const f = e.target.files[0]; e.target.valu
   catch (err) { $("bMsg").textContent = t("importBad"); } };
 let resetArm = false;
 $("resetBtn").onclick = () => { if (!resetArm) { resetArm = true; $("resetBtn").textContent = t("resetConfirm"); return; } try { localStorage.removeItem(KEY); } catch (e) {} S = null; resetArm = false; showWelcome(); };
+
+// ---------- style picker (color + sticker + pattern) ----------
+let pk = null;
+function pkSty() { return pk.kind === "rule" ? pk.rule : ((S.settings.tags || {})[pk.key] || autoSty(pk.label) || {}); }
+function rerender() { if (view === "week") renderWeek(); else if (view === "today") renderToday(); else if (view === "set") renderSettings(); }
+function setSty(ch) {
+  if (pk.kind === "rule") Object.assign(pk.rule, ch);
+  else { S.settings.tags = S.settings.tags || {}; const b = pkSty(); S.settings.tags[pk.key] = Object.assign({ c: b.c || "", i: b.i || "", p: b.p || "none" }, ch); }
+  save(); drawPick(); rerender();
+}
+function openPick(target) { pk = target; drawPick(true); $("styOv").hidden = false; $("styClose").focus(); }
+function drawPick(first) {
+  const st = pkSty();
+  $("styH").textContent = pk.kind === "rule" ? t("styRuleT") : pk.label;
+  const pv = $("styPrev"); pv.className = "pkprev" + (first ? " spin" : " bump"); pv.removeAttribute("style"); delete pv.dataset.p; pv.textContent = "";
+  const sk = stk(st); if (sk) pv.appendChild(sk); pv.appendChild(el("span", "", pk.kind === "rule" ? (pk.rule.w.split(",")[0] || "…").trim() : pk.label)); paint(pv, st);
+  void pv.offsetWidth;
+  const cs = $("styCols"); cs.textContent = "";
+  ["", ...Object.keys(COLS)].forEach(c => { const b = el("button", "sw" + (c ? "" : " none")); b.type = "button"; if (c) b.style.background = COLS[c]; else b.textContent = "⊘";
+    b.setAttribute("aria-pressed", (st.c || "") === c ? "true" : "false"); b.setAttribute("aria-label", c ? t("col_" + c) : t("styNone")); b.onclick = () => { haptic(); setSty({ c }); }; cs.appendChild(b); });
+  const ss = $("styStk"); ss.textContent = "";
+  ["", ...STK].forEach(i => { const b = el("button", "sk", i || "⊘"); b.type = "button"; b.setAttribute("aria-pressed", (st.i || "") === i ? "true" : "false"); b.setAttribute("aria-label", i || t("styNone")); b.onclick = () => { haptic(); setSty({ i }); }; ss.appendChild(b); });
+  const ps = $("styPat"); ps.textContent = "";
+  PATS.forEach(p => { const b = el("button", "pt"); b.type = "button"; paint(b, { c: st.c || "blue", p }); b.dataset.p = p; b.appendChild(el("span", "", t("pat_" + p)));
+    b.setAttribute("aria-pressed", (st.p || "none") === p ? "true" : "false"); b.onclick = () => { haptic(); setSty({ p }); }; ps.appendChild(b); });
+  $("styNote").textContent = pk.kind === "rule" ? t("styRuleNote") : t("styNote", { x: pk.label });
+  $("styAuto").hidden = pk.kind === "rule" || !(S.settings.tags || {})[pk.key];
+}
+const closePick = () => { $("styOv").hidden = true; pk = null; if (view === "set") renderSettings(); };
+$("styClose").onclick = closePick; $("styDone").onclick = closePick;
+$("styOv").addEventListener("click", e => { if (e.target === $("styOv")) closePick(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("styOv").hidden) closePick(); });
+$("styAuto").onclick = () => { delete S.settings.tags[pk.key]; save(); drawPick(); rerender(); };
+
+// settings: keyword templates
+function renderRules() {
+  const box = $("ruleEd"); box.textContent = "";
+  rules().forEach((r, ix) => { const row = el("div", "rrow");
+    const sw = el("button", "rsw"); sw.type = "button"; sw.setAttribute("aria-label", t("styPick")); const sk = stk(r); sw.appendChild(sk || el("span", "", "🎨")); paint(sw, r);
+    sw.onclick = () => { const R = myRules(); openPick({ kind: "rule", rule: R[ix] }); };
+    const inp = el("input"); inp.type = "text"; inp.value = r.w; inp.maxLength = 160; inp.setAttribute("aria-label", t("styWords"));
+    inp.addEventListener("change", () => { const R = myRules(); R[ix].w = inp.value.trim() || R[ix].w; save(); });
+    const x = el("button", "x", "✕"); x.type = "button"; x.setAttribute("aria-label", t("remove") + ": " + r.w);
+    x.onclick = () => { const R = myRules(); R.splice(ix, 1); save(); renderRules(); };
+    row.append(sw, inp, x); box.appendChild(row); });
+  $("quoteOn").setAttribute("aria-checked", showQuotes() ? "true" : "false");
+}
+$("ruleForm").onsubmit = e => { e.preventDefault(); const v = $("ruleIn").value.trim(); if (!v) return; const R = myRules(); const ks = Object.keys(COLS);
+  R.unshift({ id: uid(), w: v, c: ks[R.length % ks.length], i: "⭐", p: "dots" }); $("ruleIn").value = ""; save(); renderRules(); openPick({ kind: "rule", rule: R[0] }); };
+$("ruleReset").onclick = () => { delete S.settings.rules; save(); renderRules(); toast(t("styResetT")); };
+$("quoteOn").onclick = () => { S.settings.noQuote = !S.settings.noQuote; if (!S.settings.noQuote) delete S.settings.noQuote; save(); renderRules(); };
 
 // ---------- navigation ----------
 const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
