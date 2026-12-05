@@ -511,7 +511,7 @@ function show(v) {
   view = v; for (const k in VIEWS) $(VIEWS[k]).hidden = k !== v;
   document.querySelectorAll(".tabs button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   if (v === "today") renderToday(); if (v === "week") { wAnim = "enter"; renderWeek(); } if (v === "cal") renderCal(); if (v === "goals") renderGoals(); if (v === "set") renderSettings();
-  scrollTo(0, 0); try { history.replaceState(null, "", "#" + v); } catch (e) {}
+  instUi(); scrollTo(0, 0); try { history.replaceState(null, "", "#" + v); } catch (e) {}
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.v));
 function renderAll() { MLIST = []; renderDow(); show(view); }
@@ -614,6 +614,47 @@ function wizard(redo) {
   }
   draw();
 }
+
+// ---------- install (add to home screen) ----------
+const UA = navigator.userAgent || "";
+const IOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/i.test(UA);
+const INAPP = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Snapchat|Twitter/i.test(UA);
+const WIN = /Windows/i.test(UA);
+const MOB = IOS || ANDROID;
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const SHARE_SVG = '<svg class="shr" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10H5v11h14V10h-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+let bip = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); bip = e; instUi(); });
+addEventListener("appinstalled", () => { bip = null; if (S) { S.settings.instHide = true; save(); } $("instOv").hidden = true; instUi(); toast(t("instDone")); });
+function instUi() {
+  const can = !NATIVE && !standalone();
+  $("instBar").hidden = !(can && MOB && S && !S.settings.instHide);
+  $("instCard").hidden = !(can && (MOB || bip || WIN));
+  $("instGo2").hidden = !(MOB || bip);
+  $("msLink").hidden = !WIN;
+}
+async function openInst() {
+  if (bip && !INAPP) { const p = bip; bip = null; try { await p.prompt(); await p.userChoice; } catch (e) {} instUi(); return; }
+  let h = t("instHow"), steps, note = "";
+  if (INAPP) { h = t("inAppT"); steps = ["inApp1", IOS ? "inApp2i" : "inApp2a", "inApp3"]; note = t("inAppNote"); }
+  else if (IOS) { steps = ["ios1", "ios2", "ios3"]; note = t("iosNote"); }
+  else if (ANDROID) steps = ["and1", "and2", "and3"];
+  else { steps = ["pc1", "pc2"]; if (WIN) note = t("pcNote"); }
+  $("instH").textContent = h;
+  const ol = $("instSteps"); ol.textContent = "";
+  steps.forEach((k, i) => { const li = document.createElement("li"); li.innerHTML = "<span>" + t(k, { share: SHARE_SVG }) + "</span>"; li.style.setProperty("--i", i); ol.appendChild(li); });
+  $("instNote").textContent = note; $("instNote").hidden = !note;
+  $("instCopy").hidden = !INAPP;
+  $("instOv").hidden = false; $("instClose").focus();
+}
+const closeInst = () => { $("instOv").hidden = true; };
+$("instGo").onclick = openInst; $("instGo2").onclick = openInst;
+$("instX").onclick = () => { S.settings.instHide = true; save(); instUi(); };
+$("instClose").onclick = closeInst;
+$("instOv").addEventListener("click", e => { if (e.target === $("instOv")) closeInst(); });
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("instOv").hidden) closeInst(); });
+$("instCopy").onclick = () => { const u = location.origin + location.pathname; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast(t("instCopied")), () => prompt("", u)); };
 
 // ---------- sky ----------
 (function () { const c = $("sky"); if (reduce || !c.getContext) return; const x = c.getContext("2d"); let W, H, st = [];

@@ -34,6 +34,12 @@
       </div>
       <button class="chip" id="dToday" data-t="today" hidden></button>
     </header>
+    <div class="inst" id="instBar" hidden>
+      <span class="ii" aria-hidden="true">📲</span>
+      <div class="it"><b data-t="instTitle"></b><span data-t="instSub"></span></div>
+      <button class="btn gold" id="instGo" data-t="instBtn"></button>
+      <button class="ix" id="instX" data-ta="instLater">✕</button>
+    </div>
     <div class="hero" id="hero">
       <div class="big-cell" id="bigCell"><span class="f"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" class="trk"/><circle cx="50" cy="50" r="44" class="arc" id="arc"/></svg><b id="bigPct">0%</b></span><span class="b"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M9 9 L31 31 M31 9 L9 31"/></svg></span></div>
       <p class="hstat" id="hStat"></p>
@@ -167,6 +173,12 @@
       <div class="langs" id="sLangs" role="radiogroup"></div>
       <label class="fld"><span data-t="name"></span><input type="text" id="sName" data-tp="namePh"></label>
     </div>
+    <div class="card" id="instCard" hidden>
+      <h2 data-t="instCardT"></h2>
+      <p class="hint" data-t="instCardH"></p>
+      <button class="btn gold" id="instGo2" data-t="instBtn2"></button>
+      <a class="btn" id="msLink" href="https://apps.microsoft.com/detail/9PNCDLHG8XTD" target="_blank" rel="noopener" data-t="msStore" hidden></a>
+    </div>
     <div class="card">
       <h2 data-t="myHabits"></h2>
       <p class="hint" data-t="habitsHint"></p>
@@ -216,7 +228,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.7.0</p>
+      <p class="hint c">v1.7.1</p>
     </div>
   </section>
 </main>
@@ -229,6 +241,16 @@
   <button data-v="set"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg><span data-t="tabSettings"></span></button>
 </nav>
 
+<div class="ovl" id="instOv" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="instH">
+    <button class="ix" id="instClose" data-ta="close">✕</button>
+    <div class="sh-ic" aria-hidden="true"><img src="icons/icon-192.png" alt=""></div>
+    <h2 id="instH"></h2>
+    <ol class="isteps" id="instSteps"></ol>
+    <p class="hint" id="instNote"></p>
+    <button class="btn gold" id="instCopy" data-t="instCopy" hidden></button>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="i18n.js"></script>
 <script src="plan.js"></script>

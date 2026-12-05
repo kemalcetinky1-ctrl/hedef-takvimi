@@ -270,3 +270,36 @@ a.btn{color:inherit;text-decoration:none}
 }
 @media print{body.printing .whab{display:none}body.printing .whc{border:1px solid #999;background:#fff;color:#111}body.printing .wgrid .wday{animation:none}}
 @media (min-width:640px){.mxr{grid-template-columns:minmax(120px,1.6fr) repeat(7,minmax(0,1fr));gap:6px}}
+
+/* ---------- install (add to home screen) ---------- */
+.inst{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:12px 12px 12px 14px;margin:0 0 14px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(245,197,90,.16),rgba(122,162,255,.10));border:1px solid rgba(245,197,90,.45);
+  transform-origin:top center;animation:instIn .7s cubic-bezier(.2,.9,.25,1.2) both;perspective:600px}
+.inst .ii{font-size:1.7rem;display:inline-block;animation:instBob 2.6s ease-in-out 1s infinite}
+.inst .it{display:grid;gap:2px;min-width:0}.inst .it b{font-size:.95rem}.inst .it span{font-size:.8rem;color:var(--soft)}
+.inst .btn{padding:9px 14px}
+.ix{all:unset;cursor:pointer;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;color:var(--soft);font-size:.9rem}
+.ix:hover{background:var(--glass2);color:var(--fg)}
+@keyframes instIn{0%{opacity:0;transform:rotateX(-75deg) translateY(-10px)}100%{opacity:1;transform:none}}
+@keyframes instBob{0%,100%{transform:translateY(0) rotate(0)}20%{transform:translateY(-4px) rotate(-8deg)}40%{transform:translateY(0) rotate(6deg)}60%{transform:rotate(0)}}
+#instCard .btn{display:block}
+.ovl{position:fixed;inset:0;z-index:650;background:rgba(4,6,14,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;align-items:end;justify-items:center;animation:ovlIn .25s ease both}
+.ovl[hidden]{display:none}
+.sheet{position:relative;width:min(480px,100%);max-height:92vh;overflow:auto;box-sizing:border-box;background:#0E1426;border:1px solid var(--line);border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));display:grid;gap:12px;
+  transform-origin:bottom center;animation:sheetIn .5s cubic-bezier(.2,.9,.25,1.15) both}
+@media (min-width:640px){.ovl{align-items:center}.sheet{border-radius:22px}}
+.sheet .ix{position:absolute;top:10px;right:10px}
+.sheet h2{margin:0;text-align:center}
+.sh-ic{justify-self:center;width:64px;height:64px;perspective:400px}
+.sh-ic img{width:100%;height:100%;border-radius:16px;box-shadow:0 10px 30px rgba(245,197,90,.25);animation:icSpin 1s cubic-bezier(.2,.9,.25,1.2) .15s both}
+.isteps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:st}
+.isteps li{counter-increment:st;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--line);
+  line-height:1.4;animation:stepIn .45s ease both;animation-delay:calc(.25s + var(--i,0)*.12s)}
+.isteps li::before{content:counter(st);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:var(--ink);background:linear-gradient(135deg,var(--gold),var(--gold2))}
+.isteps b{color:var(--gold)}
+.shr{width:18px;height:18px;vertical-align:-3px;color:var(--blue)}
+@keyframes ovlIn{from{opacity:0}}
+@keyframes sheetIn{0%{opacity:0;transform:translateY(60px) rotateX(25deg)}100%{opacity:1;transform:none}}
+@keyframes icSpin{0%{opacity:0;transform:rotateY(-180deg) scale(.5)}100%{opacity:1;transform:none}}
+@keyframes stepIn{0%{opacity:0;transform:translateX(-14px) rotateY(-30deg)}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.inst,.inst .ii,.ovl,.sheet,.sh-ic img,.isteps li{animation:none!important}}
