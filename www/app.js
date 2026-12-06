@@ -754,9 +754,7 @@ let FB = null, fbP = null, auth = null, db = null, user = null, unsub = null, pu
 function csLoad() { try { CS = JSON.parse(localStorage.getItem(SYNCKEY)) || {}; } catch (e) { CS = {}; } CS.h = CS.h || {}; CS.u = CS.u || {}; CS.e = CS.e || {}; if (!CS.dev) CS.dev = uid(); }
 function csSave() { try { localStorage.setItem(SYNCKEY, JSON.stringify(CS)); } catch (e) {} }
 csLoad();
-// beta: the account card only shows after opening the app once with ?beta=1 (or ?beta=0 to hide it again)
-(function () { try { const q = new URLSearchParams(location.search).get("beta"); if (q === "1" || /[?&]oobCode=/.test(location.search)) localStorage.setItem("hedefTakvimi:beta", "1"); if (q === "0") localStorage.removeItem("hedefTakvimi:beta"); } catch (e) {} })();
-const CLOUD_OK = !NATIVE && (function () { try { return localStorage.getItem("hedefTakvimi:beta") === "1" || !!localStorage.getItem("hedefTakvimi:sync") && JSON.parse(localStorage.getItem("hedefTakvimi:sync")).uid; } catch (e) { return false; } })();
+const CLOUD_OK = !NATIVE; // account + sync: web, phone (home-screen app) and Microsoft Store versions
 const syncOn = () => !!(user && CS.on && S);
 function fb() {
   if (fbP) return fbP;
@@ -872,7 +870,7 @@ $("acGoogle").onclick = async () => {
 $("acMailForm").onsubmit = async e => {
   e.preventDefault(); const m = $("acMail").value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) { $("acMail").focus(); return; }
   $("acMsg").textContent = t("acSending");
-  try { await fb(); await FB.sendSignInLinkToEmail(auth, m, { url: location.origin + location.pathname + "?beta=1", handleCodeInApp: true }); localStorage.setItem(MAILKEY, m); $("acMsg").textContent = t("acSent", { e: m }); $("acPaste").hidden = false; }
+  try { await fb(); await FB.sendSignInLinkToEmail(auth, m, { url: location.origin + location.pathname, handleCodeInApp: true }); localStorage.setItem(MAILKEY, m); $("acMsg").textContent = t("acSent", { e: m }); $("acPaste").hidden = false; }
   catch (err) { $("acMsg").textContent = t("acErrGeneric") + (err && err.code ? " (" + err.code + ")" : ""); }
 };
 async function linkSignIn(url) {
