@@ -758,14 +758,14 @@ const CLOUD_OK = !NATIVE; // account + sync: web, phone (home-screen app) and Mi
 const syncOn = () => !!(user && CS.on && S);
 function fb() {
   if (fbP) return fbP;
-  fbP = import("./vendor/firebase-13.4.0.mjs").then(m => {
+  fbP = import("./vendor/firebase-13.4.0b.mjs").then(m => {
     FB = m; const app = FB.initializeApp(FBCFG); auth = FB.getAuth(app); db = FB.getFirestore(app);
     auth.languageCode = (S && S.settings.lang) || "tr";
     FB.onAuthStateChanged(auth, u => {
       user = u;
       if (u) { if (CS.uid && CS.uid !== u.uid) { CS.h = {}; CS.u = {}; CS.e = {}; } CS.uid = u.uid; CS.mail = u.email || ""; csSave(); if (CS.on) startSync(); }
       else stopSync();
-      renderAcct();
+      renderAcct(); onAuthBoards();
     });
     return FB;
   }).catch(e => { fbP = null; throw e; });
@@ -899,8 +899,271 @@ $("acDel").onclick = async () => {
   const url = location.href;
   if (/[?&]oobCode=/.test(url) && /[?&]mode=signIn/.test(url)) {
     fb().then(() => linkSignIn(url)).catch(() => toast(t("acBadLink"))).finally(() => { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} });
-  } else if (CS.uid) fb().catch(() => {});
+  } else if (CS.uid || (function () { try { return !!localStorage.getItem("hedefTakvimi:join"); } catch (e) { return false; } })()) fb().catch(() => {});
 })();
+
+// ---------- boards: personal (on this device, synced with the account if sync is on) and shared (Firestore, by invite) ----------
+let wMode = "mine", cBoards = [], bListUnsub = null, bCur = null, curData = null, bCards = [], acts = [], bSubs = [], bwOff = 0, newType = "kanban", newWho = "local", editId = null, delArmB = false;
+const JOINKEY = "hedefTakvimi:join";
+const MCOL = ["#F5C55A", "#5B9BFF", "#3DDC84", "#FF6B6B", "#A78BFA", "#2ED3B7", "#FF9F43", "#FF7EB6"];
+const myName = () => (user && (user.displayName || (S && S.settings.name) || (user.email || "").split("@")[0])) || (S && S.settings.name) || "?";
+const initials = n => (n || "?").trim().split(/\s+/).map(x => x[0] || "").slice(0, 2).join("").toUpperCase() || "?";
+const mName = id => { const mi = (curData && curData.memberInfo) || {}; return (mi[id] && mi[id].n) || "?"; };
+const mColor = id => { const ms = (curData && curData.members) || []; const i = ms.indexOf(id); return MCOL[(i < 0 ? 0 : i) % MCOL.length]; };
+const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join(""); };
+const defCols = () => [{ id: "todo", n: t("colTodo") }, { id: "doing", n: t("colDoing") }, { id: "done", n: t("colDone") }];
+const lBoards = () => (S.boards = S.boards || []);
+const isCloud = () => bCur && bCur.src === "cloud";
+function relTime(ms) { const m = Math.round((Date.now() - ms) / 60000); if (m < 1) return t("tNow"); if (m < 60) return t("tMin", { n: m }); const h = Math.round(m / 60); if (h < 24) return t("tHour", { n: h }); return new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "short" }); }
+
+function setMode(m) {
+  wMode = m; $("segMine").classList.toggle("on", m === "mine"); $("segShared").classList.toggle("on", m === "shared");
+  $("segMine").setAttribute("aria-selected", m === "mine"); $("segShared").setAttribute("aria-selected", m === "shared");
+  $("myWeek").hidden = m !== "mine"; $("shared").hidden = m !== "shared";
+  if (m === "shared") renderShared(); else { wAnim = "enter"; renderWeek(); }
+}
+$("segMine").onclick = () => setMode("mine"); $("segShared").onclick = () => setMode("shared");
+function renderProgram() { $("pSeg").hidden = false; if (wMode === "shared") { $("myWeek").hidden = true; $("shared").hidden = false; renderShared(); } else { $("myWeek").hidden = false; $("shared").hidden = true; wAnim = "enter"; renderWeek(); } }
+
+// --- list ---
+function listenBoards() {
+  if (bListUnsub || !user || !FB) return;
+  bListUnsub = FB.onSnapshot(FB.query(FB.collection(db, "boards"), FB.where("members", "array-contains", user.uid)), snap => {
+    cBoards = snap.docs.map(d => Object.assign({ id: d.id }, d.data())); if (view === "week" && wMode === "shared" && !bCur) renderBList();
+  }, () => {});
+}
+function onAuthBoards() {
+  if (user) { listenBoards(); tryJoin(); } else { if (bListUnsub) { bListUnsub(); bListUnsub = null; } cBoards = []; if (isCloud()) closeBoard(); }
+  if (view === "week" && wMode === "shared") renderShared();
+}
+function renderShared() { if (bCur) { $("bList").hidden = true; $("bView").hidden = false; renderBoard(); } else { $("bList").hidden = false; $("bView").hidden = true; renderBList(); } }
+function boardTile(b, src) {
+  const n = src === "cloud" ? (b.members || []).length : 0; const th = b.th || {};
+  const tile = el("button", "btile"); tile.type = "button"; paint(tile, { c: th.c || "blue", p: th.p || "none" });
+  const ic = el("span", "bti", th.i || (b.type === "week" ? "🗓️" : "🗂️")); ic.setAttribute("aria-hidden", "true");
+  const tx = el("span", "btx"); tx.append(el("b", "", b.name), el("small", "", (b.type === "week" ? t("bWeekT") : t("bKanban")) + " · " + (src === "cloud" ? t("bMembersN", { n }) : t("bLocal"))));
+  tile.append(ic, tx, el("span", "bgo", "›")); tile.onclick = () => openBoard(src, b.id); return tile;
+}
+function renderBList() {
+  const box = $("bItems"); box.textContent = "";
+  const loc = lBoards();
+  const sec = (title, arr, src) => { if (!arr.length) return; box.appendChild(el("h3", "bsec", title)); arr.forEach((b, i) => { const tl = boardTile(b, src); tl.style.setProperty("--i", i); box.appendChild(tl); }); };
+  sec(t("bSecLocal"), loc, "local");
+  sec(t("bSecCloud"), cBoards.slice().sort((a, b) => (a.name || "").localeCompare(b.name || "")), "cloud");
+  if (!loc.length && !cBoards.length) box.appendChild(el("p", "hint c bempty", t("bEmpty")));
+  const needLogin = CLOUD_OK && !user; $("bLogin").hidden = !(needLogin && (newWho === "cloud" || localStorage.getItem(JOINKEY)));
+  $("bLoginTx").textContent = localStorage.getItem(JOINKEY) ? t("bJoinLogin") : t("bLoginH");
+  document.querySelectorAll("[data-bw=cloud]").forEach(b => b.hidden = !CLOUD_OK);
+}
+document.querySelectorAll("[data-bt]").forEach(b => b.onclick = () => { newType = b.dataset.bt; document.querySelectorAll("[data-bt]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+document.querySelectorAll("[data-bw]").forEach(b => b.onclick = () => { newWho = b.dataset.bw; document.querySelectorAll("[data-bw]").forEach(x => x.setAttribute("aria-pressed", x === b)); renderBList(); });
+$("bLoginBtn").onclick = () => { show("set"); setTimeout(() => { const c = $("acctCard"); if (c) c.scrollIntoView({ block: "start", behavior: "smooth" }); }, 60); };
+$("bNew").onsubmit = async e => {
+  e.preventDefault(); const name = $("bNewName").value.trim(); if (!name) return;
+  const th = { c: Object.keys(COLS)[(lBoards().length + cBoards.length) % 8], i: newType === "week" ? "🗓️" : "🗂️", p: "none" };
+  if (newWho === "local") {
+    const b = { id: uid(), name, type: newType, cols: newType === "kanban" ? defCols() : [], th, bCards: [], created: Date.now() };
+    lBoards().push(b); save(); $("bNewName").value = ""; openBoard("local", b.id); return;
+  }
+  if (!user) { renderBList(); $("bLogin").scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+  try {
+    const ref = await FB.addDoc(FB.collection(db, "boards"), { name, type: newType, th, owner: user.uid, members: [user.uid], memberInfo: { [user.uid]: { n: myName() } },
+      cols: newType === "kanban" ? defCols() : [], inviteCode: rnd(10), inviteExp: FB.Timestamp.fromDate(new Date(Date.now() + 7 * 864e5)), created: FB.serverTimestamp() });
+    $("bNewName").value = ""; logAct(ref.id, "created", name); openBoard("cloud", ref.id);
+  } catch (err) { toast(t("bErr")); }
+};
+
+// --- open / close ---
+function stopBoard() { bSubs.forEach(u => u()); bSubs = []; }
+function closeBoard() { stopBoard(); bCur = null; curData = null; bCards = []; acts = []; if (view === "week" && wMode === "shared") renderShared(); }
+$("bBack").onclick = closeBoard;
+function openBoard(src, id) {
+  stopBoard(); bCur = { src, id }; bwOff = 0; bCards = []; acts = []; curData = null;
+  if (src === "local") { curData = lBoards().find(b => b.id === id); if (!curData) { bCur = null; return renderShared(); } renderShared(); return; }
+  curData = cBoards.find(b => b.id === id) || null; renderShared();
+  bSubs.push(FB.onSnapshot(FB.doc(db, "boards", id), d => { if (!d.exists()) { toast(t("bGone")); closeBoard(); return; } curData = Object.assign({ id }, d.data()); renderBoard(); }, () => { toast(t("bGone")); closeBoard(); }));
+  bSubs.push(FB.onSnapshot(FB.collection(db, "boards", id, "cards"), q => { bCards = q.docs.map(d => Object.assign({ id: d.id }, d.data())); renderBoard(); }, () => {}));
+  bSubs.push(FB.onSnapshot(FB.query(FB.collection(db, "boards", id, "activity"), FB.orderBy("at", "desc"), FB.limit(25)), q => { acts = q.docs.map(d => d.data()); renderActs(); }, () => {}));
+}
+function boardCards() { return isCloud() ? bCards : (curData.bCards || []); }
+
+// --- writes (same calls for personal and shared boards) ---
+function logAct(bid, k, x) { if (!user || !FB) return; FB.addDoc(FB.collection(db, "boards", bid, "activity"), { by: user.uid, n: myName(), k, x: x || "", at: FB.serverTimestamp() }).catch(() => {}); }
+async function bUpdate(patch) { if (isCloud()) { try { await FB.updateDoc(FB.doc(db, "boards", bCur.id), patch); } catch (e) { toast(t("bErr")); } } else { Object.assign(curData, patch); save(); renderBoard(); } }
+async function cAdd(c) {
+  c = Object.assign({ t: "", note: "", done: false, as: "", ord: Date.now() }, c);
+  if (isCloud()) { try { await FB.addDoc(FB.collection(db, "boards", bCur.id, "cards"), Object.assign(c, { by: user.uid, at: FB.serverTimestamp() })); logAct(bCur.id, "added", c.t); } catch (e) { toast(t("bErr")); } }
+  else { c.id = uid(); curData.bCards.push(c); save(); renderBoard(); }
+}
+async function cUpd(id, patch, k) {
+  if (isCloud()) { try { await FB.updateDoc(FB.doc(db, "boards", bCur.id, "cards", id), Object.assign(patch, { upBy: user.uid })); const c = bCards.find(x => x.id === id); if (k && c) logAct(bCur.id, k, c.t); } catch (e) { toast(t("bErr")); } }
+  else { const c = curData.bCards.find(x => x.id === id); if (c) Object.assign(c, patch); save(); renderBoard(); }
+}
+async function cDel(id) {
+  if (isCloud()) { const c = bCards.find(x => x.id === id); try { await FB.deleteDoc(FB.doc(db, "boards", bCur.id, "cards", id)); if (c) logAct(bCur.id, "deleted", c.t); } catch (e) { toast(t("bErr")); } }
+  else { curData.bCards = curData.bCards.filter(x => x.id !== id); save(); renderBoard(); }
+}
+
+// --- board view ---
+function renderBoard() {
+  if (!bCur || !curData) return; const b = curData, th = b.th || {};
+  $("bName").textContent = (th.i ? th.i + " " : "") + b.name;
+  const head = $("bView"); head.removeAttribute("style"); head.className = ""; paint(head, { c: th.c || "blue", p: th.p || "none" }); head.classList.add("bview");
+  const mem = $("bMembers"); mem.textContent = "";
+  if (isCloud()) (b.members || []).forEach(m => { const a = el("span", "av", initials(mName(m))); a.style.background = mColor(m); a.title = mName(m); mem.appendChild(a); });
+  else mem.appendChild(el("span", "hint", t("bLocalNote")));
+  $("bInvite").textContent = isCloud() ? t("bInvite") : t("bShare");
+  $("bInvite").hidden = !CLOUD_OK;
+  $("bWeekNav").hidden = b.type !== "week";
+  document.querySelector(".bact").hidden = !isCloud();
+  const box = $("bBoard"); box.textContent = ""; box.className = "bboard " + (b.type === "week" ? "bweek" : "bkan");
+  const list = boardCards();
+  if (b.type === "week") {
+    const m = monday(today); m.setDate(m.getDate() + bwOff * 7); const end = new Date(m); end.setDate(end.getDate() + 6);
+    $("bwTitle").textContent = m.toLocaleDateString(locale(), { day: "numeric", month: "short" }) + " – " + end.toLocaleDateString(locale(), { day: "numeric", month: "short" });
+    for (let i = 0; i < 7; i++) { const d = new Date(m); d.setDate(d.getDate() + i); const k = key(d);
+      const col = column(d.toLocaleDateString(locale(), { weekday: "long", day: "numeric" }), list.filter(c => c.day === k), { day: k }, null, i); if (k === key(today)) col.classList.add("now"); box.appendChild(col); }
+  } else {
+    const cols = b.cols || [];
+    cols.forEach((cl, i) => box.appendChild(column(cl.n, list.filter(c => (c.col || cols[0].id) === cl.id || (!cols.some(x => x.id === c.col) && i === 0)), { col: cl.id }, cl, i)));
+  }
+}
+function column(title, items, where, cl, i) {
+  const b = curData, col = el("div", "bcol"); col.style.setProperty("--i", i);
+  const h = el("div", "bch");
+  if (cl) { const inp = el("input", "bcn"); inp.type = "text"; inp.value = title; inp.maxLength = 30; inp.setAttribute("aria-label", t("bColName"));
+    inp.onchange = () => { const v = inp.value.trim(); if (!v) { inp.value = title; return; } bUpdate({ cols: b.cols.map(x => x.id === cl.id ? { id: x.id, n: v } : x) }); }; h.appendChild(inp);
+    if (!items.length && b.cols.length > 1) { const x = el("button", "x", "✕"); x.type = "button"; x.setAttribute("aria-label", t("remove") + ": " + title); x.onclick = () => bUpdate({ cols: b.cols.filter(y => y.id !== cl.id) }); h.appendChild(x); }
+  } else h.appendChild(el("b", "", title));
+  h.appendChild(el("span", "bcc", String(items.length))); col.appendChild(h);
+  const ul = el("div", "bcards");
+  items.sort((a, c) => (a.done - c.done) || ((a.ord || 0) - (c.ord || 0))).forEach(c => ul.appendChild(cardEl(c)));
+  col.appendChild(ul);
+  const f = el("form", "badd"); const inp = el("input"); inp.type = "text"; inp.maxLength = 120; inp.placeholder = t("bAddPh"); inp.setAttribute("aria-label", t("bAddPh") + " · " + title);
+  const ab = el("button", "", "+"); ab.setAttribute("aria-label", t("add")); f.append(inp, ab);
+  f.onsubmit = e => { e.preventDefault(); const v = inp.value.trim(); if (!v) return; cAdd(Object.assign({ t: v, done: !!(cl && b.cols.length > 1 && cl.id === b.cols[b.cols.length - 1].id) }, where)); inp.value = ""; };
+  col.appendChild(f); return col;
+}
+function cardEl(c) {
+  const b = curData, st = styleOf(c.t); const row = el("div", "bcard" + (c.done ? " on" : "")); paint(row, st);
+  const ck = el("button", "wck"); ck.type = "button"; ck.setAttribute("role", "checkbox"); ck.setAttribute("aria-checked", c.done ? "true" : "false"); ck.setAttribute("aria-label", c.t);
+  ck.onclick = () => { haptic(); const done = !c.done; const patch = { done }; if (b.type === "kanban" && b.cols.length > 1) patch.col = done ? b.cols[b.cols.length - 1].id : b.cols[0].id; cUpd(c.id, patch, done ? "done" : "undone"); };
+  const body = el("button", "bct"); body.type = "button"; const sk = stk(st); if (sk) body.appendChild(sk); body.appendChild(el("span", "", c.t));
+  if (c.note) body.appendChild(el("small", "bnote", c.note.length > 60 ? c.note.slice(0, 60) + "…" : c.note));
+  body.onclick = () => openCard(c.id);
+  row.append(ck, body);
+  if (isCloud() && c.as) { const a = el("span", "av sm", initials(mName(c.as))); a.style.background = mColor(c.as); a.title = mName(c.as); row.appendChild(a); }
+  if (b.type === "kanban" && b.cols.length > 1) {
+    const ix = b.cols.findIndex(x => x.id === c.col); const mv = el("span", "bmv");
+    if (ix > 0) { const l = el("button", "", "‹"); l.type = "button"; l.setAttribute("aria-label", t("bMoveL")); l.onclick = () => { const to = b.cols[ix - 1].id; cUpd(c.id, { col: to, done: false }, "moved"); }; mv.appendChild(l); }
+    if (ix < b.cols.length - 1) { const r = el("button", "", "›"); r.type = "button"; r.setAttribute("aria-label", t("bMoveR")); r.onclick = () => { const to = b.cols[ix + 1].id; cUpd(c.id, { col: to, done: ix + 1 === b.cols.length - 1 }, ix + 1 === b.cols.length - 1 ? "done" : "moved"); }; mv.appendChild(r); }
+    row.appendChild(mv);
+  }
+  return row;
+}
+$("bwPrev").onclick = () => { bwOff--; renderBoard(); }; $("bwNext").onclick = () => { bwOff++; renderBoard(); };
+function renderActs() {
+  const ul = $("bAct"); ul.textContent = "";
+  if (!acts.length) { ul.appendChild(el("li", "hint", t("bNoAct"))); return; }
+  acts.forEach(a => { const ms = a.at && a.at.toMillis ? a.at.toMillis() : Date.now(); const li = el("li");
+    li.append(el("b", "", a.n || "?"), document.createTextNode(" " + t("act_" + a.k, { x: a.x || "" }) + " "), el("small", "", relTime(ms))); ul.appendChild(li); });
+}
+
+// --- card sheet ---
+function openCard(id) {
+  const c = boardCards().find(x => x.id === id); if (!c) return; editId = id; const b = curData;
+  $("cT").value = c.t; $("cNote").value = c.note || "";
+  const who = $("cWho"); who.textContent = ""; who.appendChild(new Option(t("cNobody"), ""));
+  if (isCloud()) (b.members || []).forEach(m => who.appendChild(new Option(mName(m), m))); who.value = c.as || ""; $("cWho").parentElement.hidden = !isCloud();
+  $("cColF").hidden = b.type !== "kanban"; $("cDayF").hidden = b.type !== "week";
+  if (b.type === "kanban") { const s = $("cCol"); s.textContent = ""; b.cols.forEach(x => s.appendChild(new Option(x.n, x.id))); s.value = c.col || b.cols[0].id; }
+  else $("cDay").value = c.day || key(today);
+  $("cMeta").textContent = isCloud() ? t("cBy", { n: mName(c.by) }) : "";
+  $("cDel").textContent = t("cDel"); delArmB = false; $("cOv").hidden = false; $("cT").focus();
+}
+const closeCard = () => { $("cOv").hidden = true; editId = null; };
+$("cClose").onclick = closeCard; $("cOv").addEventListener("click", e => { if (e.target === $("cOv")) closeCard(); });
+$("cSave").onclick = () => {
+  const c = boardCards().find(x => x.id === editId); if (!c) return closeCard(); const b = curData;
+  const patch = { t: $("cT").value.trim() || c.t, note: $("cNote").value.trim() };
+  if (isCloud()) patch.as = $("cWho").value;
+  if (b.type === "kanban") { patch.col = $("cCol").value; if (b.cols.length > 1) patch.done = patch.col === b.cols[b.cols.length - 1].id; }
+  else if ($("cDay").value) patch.day = $("cDay").value;
+  const k = patch.as && patch.as !== c.as ? "assigned" : "edited"; cUpd(c.id, patch, k); closeCard();
+};
+$("cDel").onclick = () => { if (!delArmB) { delArmB = true; $("cDel").textContent = t("cDelSure"); return; } cDel(editId); closeCard(); };
+
+// --- invite / share ---
+const inviteLink = b => location.origin + location.pathname + "?join=" + b.id + "." + b.inviteCode;
+$("bInvite").onclick = async () => {
+  if (!isCloud()) { // personal board -> turn it into a shared board (needs an account)
+    if (!user) { toast(t("bNeedLogin")); $("bLoginBtn").click(); return; }
+    const b = curData; try {
+      const ref = await FB.addDoc(FB.collection(db, "boards"), { name: b.name, type: b.type, th: b.th || {}, owner: user.uid, members: [user.uid], memberInfo: { [user.uid]: { n: myName() } }, cols: b.cols || [], inviteCode: rnd(10), inviteExp: FB.Timestamp.fromDate(new Date(Date.now() + 7 * 864e5)), created: FB.serverTimestamp() });
+      const bt = FB.writeBatch(db); (b.bCards || []).forEach(c => { const x = Object.assign({}, c); delete x.id; bt.set(FB.doc(FB.collection(db, "boards", ref.id, "cards")), Object.assign(x, { by: user.uid, at: FB.serverTimestamp() })); }); await bt.commit();
+      S.boards = lBoards().filter(x => x.id !== b.id); save(); logAct(ref.id, "created", b.name); toast(t("bShared")); openBoard("cloud", ref.id); setTimeout(openInvite, 600);
+    } catch (e) { toast(t("bErr")); }
+    return;
+  }
+  openInvite();
+};
+async function openInvite() {
+  const b = curData; if (!b) return;
+  if (!b.inviteCode || !b.inviteExp || b.inviteExp.toMillis() < Date.now()) await newInvite();
+  const d = curData; $("iLink").value = inviteLink(d);
+  $("iExp").textContent = t("iExp", { d: d.inviteExp.toDate().toLocaleDateString(locale(), { day: "numeric", month: "long" }) }); $("iOv").hidden = false;
+}
+async function newInvite() { const code = rnd(10), exp = FB.Timestamp.fromDate(new Date(Date.now() + 7 * 864e5)); await bUpdate({ inviteCode: code, inviteExp: exp }); curData.inviteCode = code; curData.inviteExp = exp; }
+$("iNew").onclick = async () => { await newInvite(); $("iLink").value = inviteLink(curData); toast(t("iNewDone")); };
+$("iCopy").onclick = () => { const u = $("iLink").value; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast(t("instCopied")), () => { $("iLink").select(); }); };
+$("iShare").onclick = async () => { const u = $("iLink").value, txt = t("iShareText", { b: curData.name });
+  try { if (navigator.share) { await navigator.share({ title: curData.name, text: txt, url: u }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  window.open("https://wa.me/?text=" + encodeURIComponent(txt + " " + u), "_blank", "noopener"); };
+const closeInv = () => { $("iOv").hidden = true; }; $("iClose").onclick = closeInv; $("iOv").addEventListener("click", e => { if (e.target === $("iOv")) closeInv(); });
+
+// --- join from an invite link: ?join=<boardId>.<code> ---
+(function () { try { const j = new URLSearchParams(location.search).get("join"); if (j && /^[\w-]+\.[a-z0-9]+$/i.test(j)) { localStorage.setItem(JOINKEY, j); const u = new URL(location.href); u.searchParams.delete("join"); u.hash = "week"; history.replaceState(null, "", u.pathname + u.search + u.hash); wMode = "shared"; } } catch (e) {} })();
+async function tryJoin() {
+  let j = ""; try { j = localStorage.getItem(JOINKEY) || ""; } catch (e) {} if (!j || !user || !FB) return;
+  const [bid, code] = j.split("."); try { localStorage.removeItem(JOINKEY); } catch (e) {}
+  try { await FB.updateDoc(FB.doc(db, "boards", bid), { members: FB.arrayUnion(user.uid), ["memberInfo." + user.uid]: { n: myName() }, joinCode: code });
+    logAct(bid, "joined"); toast(t("bJoined")); show("week"); setMode("shared"); setTimeout(() => openBoard("cloud", bid), 300);
+  } catch (e) { toast(t("bJoinBad")); }
+}
+
+// --- board menu: rename, theme, columns, members, leave/delete ---
+function openMenu() {
+  const b = curData, th = b.th || {}; $("mNameIn").value = b.name;
+  const cs = $("mCols"); cs.textContent = "";
+  Object.keys(COLS).forEach(c => { const x = el("button", "sw"); x.type = "button"; x.style.background = COLS[c]; x.setAttribute("aria-label", t("col_" + c)); x.setAttribute("aria-pressed", (th.c || "blue") === c); x.onclick = () => { setTh({ c }); }; cs.appendChild(x); });
+  const ss = $("mStk"); ss.textContent = "";
+  ["🗂️", "🗓️", ...STK].forEach(i => { const x = el("button", "sk", i); x.type = "button"; x.setAttribute("aria-pressed", th.i === i); x.onclick = () => setTh({ i }); ss.appendChild(x); });
+  const ps = $("mPat"); ps.textContent = "";
+  PATS.forEach(p => { const x = el("button", "pt"); x.type = "button"; paint(x, { c: th.c || "blue", p }); x.dataset.p = p; x.appendChild(el("span", "", t("pat_" + p))); x.setAttribute("aria-pressed", (th.p || "none") === p); x.onclick = () => setTh({ p }); ps.appendChild(x); });
+  $("mColForm").hidden = b.type !== "kanban";
+  const cloud = isCloud(), owner = cloud && user && b.owner === user.uid;
+  $("mMemBox").hidden = !cloud; const ul = $("mList"); ul.textContent = "";
+  if (cloud) (b.members || []).forEach(m => { const li = el("li"); const a = el("span", "av", initials(mName(m))); a.style.background = mColor(m);
+    li.append(a, el("span", "", mName(m) + (m === b.owner ? " · " + t("mOwner") : "") + (m === user.uid ? " (" + t("mYou") + ")" : "")));
+    if (owner && m !== user.uid) { const x = el("button", "x", "✕"); x.type = "button"; x.setAttribute("aria-label", t("remove") + ": " + mName(m)); x.onclick = () => bUpdate({ members: FB.arrayRemove(m), ["memberInfo." + m]: FB.deleteField() }); li.appendChild(x); }
+    ul.appendChild(li); });
+  $("mLeave").hidden = !cloud || owner; $("mDelete").hidden = cloud && !owner; $("mDelete").textContent = t("mDelete"); delArmB = false;
+  $("mOv").hidden = false;
+}
+function setTh(ch) { const th = Object.assign({}, curData.th || {}, ch); if (!isCloud()) { curData.th = th; save(); renderBoard(); } else bUpdate({ th }); curData.th = th; openMenu(); }
+$("bMenu").onclick = openMenu;
+const closeMenu = () => { $("mOv").hidden = true; }; $("mClose").onclick = closeMenu; $("mOv").addEventListener("click", e => { if (e.target === $("mOv")) closeMenu(); });
+$("mNameIn").addEventListener("change", () => { const v = $("mNameIn").value.trim(); if (v && v !== curData.name) { bUpdate({ name: v }); if (isCloud()) logAct(bCur.id, "renamed", v); } });
+$("mColForm").onsubmit = e => { e.preventDefault(); const v = $("mColIn").value.trim(); if (!v) return; const cols = (curData.cols || []).concat([{ id: uid(), n: v }]); bUpdate({ cols }); if (!isCloud()) curData.cols = cols; $("mColIn").value = ""; };
+$("mLeave").onclick = async () => { try { await FB.updateDoc(FB.doc(db, "boards", bCur.id), { members: FB.arrayRemove(user.uid), ["memberInfo." + user.uid]: FB.deleteField() }); closeMenu(); closeBoard(); toast(t("mLeft")); } catch (e) { toast(t("bErr")); } };
+$("mDelete").onclick = async () => {
+  if (!delArmB) { delArmB = true; $("mDelete").textContent = t("mDeleteSure"); return; }
+  if (!isCloud()) { S.boards = lBoards().filter(x => x.id !== bCur.id); save(); closeMenu(); closeBoard(); return; }
+  try { const id = bCur.id; stopBoard();
+    for (const sub of ["cards", "activity"]) { const q = await FB.getDocs(FB.collection(db, "boards", id, sub)); for (const d of q.docs) await FB.deleteDoc(d.ref); }
+    await FB.deleteDoc(FB.doc(db, "boards", id)); closeMenu(); closeBoard(); toast(t("mDeleted")); } catch (e) { toast(t("bErr")); }
+};
+addEventListener("keydown", e => { if (e.key !== "Escape") return; if (!$("cOv").hidden) closeCard(); else if (!$("iOv").hidden) closeInv(); else if (!$("mOv").hidden) closeMenu(); });
 
 // ---------- navigation ----------
 const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
@@ -908,7 +1171,7 @@ let view = "today";
 function show(v) {
   view = v; for (const k in VIEWS) $(VIEWS[k]).hidden = k !== v;
   document.querySelectorAll(".tabs button").forEach(b => b.dataset.v === v ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  if (v === "today") renderToday(); if (v === "week") { wAnim = "enter"; renderWeek(); } if (v === "cal") renderCal(); if (v === "goals") renderGoals(); if (v === "set") renderSettings();
+  if (v === "today") renderToday(); if (v === "week") renderProgram(); if (v === "cal") renderCal(); if (v === "goals") renderGoals(); if (v === "set") renderSettings();
   instUi(); scrollTo(0, 0); try { history.replaceState(null, "", "#" + v); } catch (e) {}
 }
 document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => show(b.dataset.v));

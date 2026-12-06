@@ -99,6 +99,8 @@
   <!-- CALENDAR -->
   <!-- WEEKLY PROGRAM -->
   <section class="view" id="v-week" hidden>
+    <div class="seg" id="pSeg" role="tablist" hidden><button type="button" role="tab" id="segMine" class="on" data-t="segMine"></button><button type="button" role="tab" id="segShared" data-t="segShared"></button></div>
+    <div id="myWeek">
     <header class="top">
       <div class="dnav">
         <button class="ic" id="wPrev" data-ta="prevWeek">‹</button>
@@ -114,6 +116,32 @@
       <form class="row" id="wHabForm"><input type="text" id="wHabIn" data-tp="newHabit" maxlength="60"><button class="btn" data-t="add"></button></form>
     </div>
     <div class="wgrid" id="wGrid"></div>
+    </div>
+    <div id="shared" hidden>
+      <div id="bList">
+        <header class="top"><h1 class="btitle" data-t="bTitle"></h1><p class="hint c" data-t="bHint"></p></header>
+        <div class="card" id="bLogin" hidden><p id="bLoginTx" data-t="bLoginH"></p><button class="btn gold" type="button" id="bLoginBtn" data-t="bLoginBtn"></button></div>
+        <div class="blist" id="bItems"></div>
+        <form class="card bnew" id="bNew">
+          <h2 data-t="bNew"></h2>
+          <input type="text" id="bNewName" maxlength="60" data-tp="bNewPh" required>
+          <div class="btypes"><button type="button" class="opt" data-bt="kanban" aria-pressed="true"><span data-t="bKanban"></span><small data-t="bKanbanH"></small></button><button type="button" class="opt" data-bt="week" aria-pressed="false"><span data-t="bWeekT"></span><small data-t="bWeekH"></small></button></div>
+          <p class="hint" data-t="bNewNote"></p>
+          <button class="btn gold" data-t="bCreate"></button>
+        </form>
+      </div>
+      <div id="bView" hidden>
+        <header class="bhead">
+          <button class="ic" type="button" id="bBack" data-ta="bBackL">‹</button>
+          <div class="bht"><h1 id="bName"></h1><div class="bmem" id="bMembers"></div></div>
+          <button class="chip" type="button" id="bInvite" data-t="bInvite"></button>
+          <button class="ic" type="button" id="bMenu" data-ta="bMenuL">⋯</button>
+        </header>
+        <div class="dnav" id="bWeekNav" hidden><button class="ic" type="button" id="bwPrev" data-ta="prevWeek">‹</button><div><h2 id="bwTitle"></h2></div><button class="ic" type="button" id="bwNext" data-ta="nextWeek">›</button></div>
+        <div class="bboard" id="bBoard"></div>
+        <div class="card bact"><h2 data-t="bActivity"></h2><ul id="bAct"></ul></div>
+      </div>
+    </div>
   </section>
 
   <section class="view" id="v-cal" hidden>
@@ -290,7 +318,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v2.1.0</p>
+      <p class="hint c">v2.2.0</p>
     </div>
   </section>
 </main>
@@ -342,6 +370,46 @@
     <div class="row2"><button class="btn" type="button" id="ctCopy" data-t="ctCopy"></button><button class="btn" type="button" id="ctPasteBtn" data-t="ctPaste"></button></div>
     <form class="row" id="ctPasteF" hidden><input type="text" id="ctCode" data-tp="ctCodePh"><button class="btn" data-t="ctApply"></button></form>
     <button class="btn gold" type="button" id="ctDone" data-t="styDone"></button>
+  </div>
+</div>
+<div class="ovl" id="cOv" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cH">
+    <button class="ix" type="button" id="cClose" data-ta="close">✕</button>
+    <h2 id="cH" data-t="cEdit"></h2>
+    <label class="fld"><span data-t="cTitle"></span><input type="text" id="cT" maxlength="120"></label>
+    <label class="fld"><span data-t="cNote"></span><textarea id="cNote" rows="3" maxlength="1000"></textarea></label>
+    <label class="fld"><span data-t="cWho"></span><select id="cWho"></select></label>
+    <label class="fld" id="cColF"><span data-t="cCol"></span><select id="cCol"></select></label>
+    <label class="fld" id="cDayF"><span data-t="cDay"></span><input type="date" id="cDay"></label>
+    <p class="hint" id="cMeta"></p>
+    <div class="row2"><button class="btn" type="button" id="cDel" data-t="cDel"></button><button class="btn gold" type="button" id="cSave" data-t="styDone"></button></div>
+  </div>
+</div>
+<div class="ovl" id="iOv" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="iH">
+    <button class="ix" type="button" id="iClose" data-ta="close">✕</button>
+    <h2 id="iH" data-t="iTitle"></h2>
+    <p class="hint" data-t="iHint"></p>
+    <input type="text" id="iLink" readonly>
+    <div class="row2"><button class="btn gold" type="button" id="iShare" data-t="iShare"></button><button class="btn" type="button" id="iCopy" data-t="iCopy"></button></div>
+    <p class="hint" id="iExp"></p>
+    <button class="link" type="button" id="iNew" data-t="iNew"></button>
+  </div>
+</div>
+<div class="ovl" id="mOv" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mH">
+    <button class="ix" type="button" id="mClose" data-ta="close">✕</button>
+    <h2 id="mH" data-t="mTitle"></h2>
+    <label class="fld"><span data-t="mName"></span><input type="text" id="mNameIn" maxlength="60"></label>
+    <h3 data-t="mTheme"></h3>
+    <div class="sws" id="mCols"></div>
+    <div class="sks" id="mStk"></div>
+    <div class="pts" id="mPat"></div>
+    <form class="row" id="mColForm"><input type="text" id="mColIn" maxlength="30" data-tp="mColPh"><button class="btn" data-t="add"></button></form>
+    <div id="mMemBox"><h3 data-t="mMembers"></h3>
+    <ul class="mlist" id="mList"></ul></div>
+    <button class="btn" type="button" id="mLeave" data-t="mLeave"></button>
+    <button class="btn danger" type="button" id="mDelete" data-t="mDelete"></button>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
