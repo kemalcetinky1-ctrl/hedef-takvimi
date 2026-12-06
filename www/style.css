@@ -469,3 +469,10 @@ html[data-pat=waves] body{background-size:28px 16px,auto,auto,auto}
 .ctc input::-webkit-color-swatch-wrapper{padding:0}.ctc input::-webkit-color-swatch{border:0;border-radius:12px}.ctc input::-moz-color-swatch{border:0;border-radius:12px}
 #ctOv{background:rgba(4,6,14,.35);backdrop-filter:none;-webkit-backdrop-filter:none}
 #ctOv .sheet{max-height:78vh}
+
+/* transfer to another device */
+.xsteps{margin:4px 0 12px}
+.xsteps li{animation:none}
+.wxfer{all:unset;cursor:pointer;display:block;margin:18px auto 0;padding:10px 14px;border-radius:12px;border:1px dashed var(--line);color:var(--fg);font-size:.92rem;text-align:center;transition:background .2s}
+.wxfer:hover{background:var(--glass2)}.wxfer:focus-visible{outline:2px solid var(--blue)}
+.wxh{margin-top:6px;font-size:.78rem}

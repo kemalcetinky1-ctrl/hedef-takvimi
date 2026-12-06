@@ -241,6 +241,18 @@
       <button class="ck" type="button" role="switch" id="remOn"><span class="bx"></span><span data-t="remindOn"></span></button>
       <label class="fld"><span data-t="remindAt"></span><input type="time" id="remTime"></label>
     </div>
+    <div class="card" id="xferCard">
+      <h2 data-t="xferT"></h2>
+      <p class="hint" data-t="xferH"></p>
+      <ol class="isteps xsteps"><li><span data-th="xfer1"></span></li><li><span data-th="xfer2"></span></li><li><span data-th="xfer3"></span></li></ol>
+      <div class="row2">
+        <button class="btn gold" type="button" id="xferSend" data-t="xferSend"></button>
+        <label class="btn" for="xferIn" data-t="xferOpen"></label>
+        <input type="file" id="xferIn" accept="application/json,.json" hidden>
+      </div>
+      <p class="hint" id="xMsg" role="status"></p>
+      <p class="hint" data-t="xferNote"></p>
+    </div>
     <div class="card">
       <h2 data-t="backup"></h2>
       <p class="hint" data-t="privacy"></p>
@@ -252,7 +264,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.9.1</p>
+      <p class="hint c">v1.10.0</p>
     </div>
   </section>
 </main>

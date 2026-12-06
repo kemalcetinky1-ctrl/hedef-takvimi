@@ -39,6 +39,7 @@ function applyLang(lang) {
   document.documentElement.lang = lang;
   document.title = L.appName;
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = t(e.dataset.t); });
+  document.querySelectorAll("[data-th]").forEach(e => { e.innerHTML = t(e.dataset.th); });
   document.querySelectorAll("[data-tp]").forEach(e => { e.placeholder = t(e.dataset.tp); });
   document.querySelectorAll("[data-ta]").forEach(e => { e.setAttribute("aria-label", t(e.dataset.ta)); });
   $("privLink").href = lang === "tr" ? "privacy.html#tr" : "privacy.html#en";
@@ -553,9 +554,30 @@ $("exportBtn").onclick = async () => {
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } } catch (e) { if (e && e.name === "AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 };
-$("importIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return;
-  try { const d = JSON.parse(await f.text()); if (!d || !d.settings || !Array.isArray(d.settings.habits) || typeof d.days !== "object") throw 0; d.months = d.months || {}; d.years = d.years || {}; S = d; saveNow(); applyLang(S.settings.lang); renderAll(); $("bMsg").textContent = t("importOk"); }
-  catch (err) { $("bMsg").textContent = t("importBad"); } };
+// backup / transfer: a backup file is either the bare state (old) or {app, v, data, bg} (transfer file)
+function readImport(txt) {
+  let d = JSON.parse(txt), bg = "";
+  if (d && d.app === "hedef-takvimi" && d.data) { bg = typeof d.bg === "string" && d.bg.startsWith("data:image/") ? d.bg : ""; d = d.data; }
+  if (!d || !d.settings || !Array.isArray(d.settings.habits) || typeof d.days !== "object") throw 0;
+  d.months = d.months || {}; d.years = d.years || {}; return { d, bg };
+}
+function applyImport(r) {
+  S = r.d; if (r.bg) { try { localStorage.setItem(BGKEY, r.bg); } catch (e) {} }
+  saveNow(); applyTheme(); applyLang(S.settings.lang); renderAll();
+}
+async function pickImport(f) { if (!f) return false; try { applyImport(readImport(await f.text())); return true; } catch (err) { return false; } }
+$("importIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; $("bMsg").textContent = (await pickImport(f)) ? t("importOk") : t("importBad"); };
+// "send to another device": one file with everything (incl. own background photo), shared straight to WhatsApp / mail / Drive
+$("xferSend").onclick = async () => {
+  saveNow(); const name = "hedef-takvimi-aktarim-" + key(today) + ".json";
+  const json = JSON.stringify({ app: "hedef-takvimi", v: 1, made: new Date().toISOString(), data: S, bg: bgData() || undefined });
+  if (NATIVE && PL.Filesystem && PL.Share) { try { const w = await PL.Filesystem.writeFile({ path: name, data: json, directory: "CACHE", encoding: "utf8" }); await PL.Share.share({ title: name, text: t("xferShareText"), url: w.uri, dialogTitle: t("xferSend") }); } catch (e) {} return; }
+  const file = new File([json], name, { type: "application/json" });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name, text: t("xferShareText") }); $("xMsg").textContent = t("xferSent"); return; } } catch (e) { if (e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  $("xMsg").textContent = t("xferSaved");
+};
+$("xferIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; const ok = await pickImport(f); if (ok) toast(t("xferDone")); else $("xMsg").textContent = t("importBad"); };
 let resetArm = false;
 $("resetBtn").onclick = () => { if (!resetArm) { resetArm = true; $("resetBtn").textContent = t("resetConfirm"); return; } try { localStorage.removeItem(KEY); } catch (e) {} S = null; resetArm = false; showWelcome(); };
 
@@ -752,6 +774,13 @@ function wizard(redo) {
       const ls = el("div", "langs"); ls.dataset.cur = lang; langChips(ls, c => { lang = c; draw(); }); card.append(ls);
       const f = el("label", "fld"); f.append(el("span", "", t("name"))); const inp = el("input"); inp.type = "text"; inp.value = A.name; inp.autocomplete = "given-name"; inp.oninput = () => A.name = inp.value.trim(); f.append(inp); card.append(f);
       card.append(nav(t("start"), () => go(1)));
+      if (!redo) {
+        const fi = el("input"); fi.type = "file"; fi.accept = "application/json,.json"; fi.hidden = true;
+        const xb = el("button", "wxfer", t("xferWelcome")); xb.type = "button"; xb.onclick = () => fi.click();
+        const xm = el("p", "hint c"); xm.setAttribute("role", "status");
+        fi.onchange = async () => { const f = fi.files[0]; fi.value = ""; if (!f) return; if (await pickImport(f)) { close(); toast(t("xferDone")); } else xm.textContent = t("importBad"); };
+        card.append(xb, fi, el("p", "hint c wxh", t("xferWelcomeH")), xm);
+      }
     } else if (step === "goal") {
       card.append(el("h2", "wq", t("qGoal")), el("p", "hint c", t("qGoalH")));
       const ta = el("textarea"); ta.rows = 5; ta.id = "wGoal"; ta.className = "grow"; ta.placeholder = t("qGoalPh"); ta.value = A.goal; ta.maxLength = 5000; card.append(ta); const fit = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, innerHeight * 0.5) + "px"; }; setTimeout(fit, 0);
