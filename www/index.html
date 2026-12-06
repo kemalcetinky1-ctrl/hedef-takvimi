@@ -179,6 +179,25 @@
       <div class="langs" id="sLangs" role="radiogroup"></div>
       <label class="fld"><span data-t="name"></span><input type="text" id="sName" data-tp="namePh"></label>
     </div>
+    <div class="card" id="acctCard" hidden>
+      <h2 data-t="acT"></h2>
+      <div id="acOut">
+        <p class="hint" data-t="acH"></p>
+        <button class="btn gbtn" type="button" id="acGoogle"><span class="gG" aria-hidden="true">G</span><span data-t="acGoogle"></span></button>
+        <p class="hint" id="acInapp" data-t="acInapp" hidden></p>
+        <div class="acor"><span data-t="acOr"></span></div>
+        <form class="row" id="acMailForm"><input type="email" id="acMail" autocomplete="email" data-tp="acMailPh" aria-label="E-posta"><button class="btn" data-t="acMailBtn"></button></form>
+        <form class="row" id="acPaste" hidden><input type="url" id="acPasteIn" data-tp="acPastePh"><button class="btn" data-t="acPasteBtn"></button></form>
+      </div>
+      <div id="acIn" hidden>
+        <p class="acwho" id="acWho"></p>
+        <button class="ck" type="button" role="switch" id="acOn"><span class="bx"></span><span data-t="acOnL"></span></button>
+        <p class="hint acsync" id="acSync" role="status"></p>
+        <div class="row2"><button class="btn" type="button" id="acNow" data-t="acNow"></button><button class="btn" type="button" id="acOutBtn" data-t="acOut"></button></div>
+        <button class="link" type="button" id="acDel" data-t="acDel"></button>
+      </div>
+      <p class="hint" id="acMsg" role="status"></p>
+    </div>
     <div class="card" id="themeCard">
       <h2 data-t="themeT"></h2>
       <p class="hint" data-t="themeH"></p>
@@ -264,7 +283,7 @@
       <p class="hint" id="bMsg" role="status"></p>
       <button class="btn danger" id="resetBtn" data-t="reset"></button>
       <a class="link" href="privacy.html" id="privLink" data-t="privacyLink"></a>
-      <p class="hint c">v1.10.0</p>
+      <p class="hint c">v2.0.0-beta</p>
     </div>
   </section>
 </main>

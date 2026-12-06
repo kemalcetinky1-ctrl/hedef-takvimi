@@ -26,7 +26,7 @@ function fresh(lang, name) {
   return { v: 1, settings: { lang, name: name || "", start: key(today), habits: L.defHabits.map(n => ({ id: uid(), name: n })) }, days: {}, months: {}, years: {} };
 }
 let saveT;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("!"); } }, 150); }
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("!"); } if (window.__htSync) window.__htSync(); }, 150); }
 function saveNow() { clearTimeout(saveT); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 addEventListener("pagehide", saveNow);
 document.addEventListener("visibilitychange", () => { if (document.hidden) saveNow(); else { const n = new Date(); n.setHours(0,0,0,0); if (+n !== +today) { today = n; renderAll(); } } });
@@ -527,7 +527,7 @@ function renderSettings() {
     const tx = document.createElement("input"); tx.type = "text"; tx.value = it.t; tx.maxLength = 100; tx.setAttribute("aria-label", it.t); tx.addEventListener("change", () => { it.t = tx.value.trim() || it.t; save(); });
     const x = document.createElement("button"); x.className = "x"; x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", t("remove") + ": " + it.t); x.onclick = () => { S.settings.routine = R.filter(y => y.id !== it.id); save(); renderSettings(); };
     r.append(tm, tx, x); rb.appendChild(r); });
-  renderRules(); renderThemes();
+  renderRules(); renderThemes(); renderAcct();
 }
 $("routineForm").onsubmit = e => { e.preventDefault(); const v = $("rIn").value.trim(); if (!v) return; (S.settings.routine = S.settings.routine || []).push({ id: uid(), time: $("rTime").value, t: v }); $("rIn").value = ""; $("rTime").value = ""; save(); renderSettings(); };
 $("redoBtn").onclick = () => wizard(true);
@@ -563,7 +563,7 @@ function readImport(txt) {
 }
 function applyImport(r) {
   S = r.d; if (r.bg) { try { localStorage.setItem(BGKEY, r.bg); } catch (e) {} }
-  saveNow(); applyTheme(); applyLang(S.settings.lang); renderAll();
+  saveNow(); applyTheme(); applyLang(S.settings.lang); renderAll(); if (window.__htSync) window.__htSync();
 }
 async function pickImport(f) { if (!f) return false; try { applyImport(readImport(await f.text())); return true; } catch (err) { return false; } }
 $("importIn").onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if (!f) return; $("bMsg").textContent = (await pickImport(f)) ? t("importOk") : t("importBad"); };
@@ -731,6 +731,151 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !$("ctOv").hidden) 
 // a theme code in the link (?theme=HT1:...) offers that theme
 function ctFromLink() { try { const q = new URLSearchParams(location.search).get("theme"); if (q && S) { const c = ctParse(q); if (c) { S.settings.custom = c; S.settings.theme = "custom"; save(); applyTheme(); history.replaceState(null, "", location.pathname + location.hash); toast(t("ctLoaded")); } } } catch (e) {} }
 
+// ---------- cloud: optional account + device sync (Firebase loads only when used) ----------
+const FBCFG = { apiKey: "AIzaSyCt3Bb720wCu-V5FLmyYpTzmBctGEXto08", authDomain: "hedef-takvimi.firebaseapp.com", projectId: "hedef-takvimi", storageBucket: "hedef-takvimi.firebasestorage.app", messagingSenderId: "174980438666", appId: "1:174980438666:web:9b2582958eedea2b02ab73" };
+const SYNCKEY = "hedefTakvimi:sync", MAILKEY = "hedefTakvimi:mail";
+let FB = null, fbP = null, auth = null, db = null, user = null, unsub = null, pushT = null, CS = {}, syncState = "", firstSnap = true, pendingRefresh = false;
+function csLoad() { try { CS = JSON.parse(localStorage.getItem(SYNCKEY)) || {}; } catch (e) { CS = {}; } CS.h = CS.h || {}; CS.u = CS.u || {}; CS.e = CS.e || {}; if (!CS.dev) CS.dev = uid(); }
+function csSave() { try { localStorage.setItem(SYNCKEY, JSON.stringify(CS)); } catch (e) {} }
+csLoad();
+// beta: the account card only shows after opening the app once with ?beta=1 (or ?beta=0 to hide it again)
+(function () { try { const q = new URLSearchParams(location.search).get("beta"); if (q === "1" || /[?&]oobCode=/.test(location.search)) localStorage.setItem("hedefTakvimi:beta", "1"); if (q === "0") localStorage.removeItem("hedefTakvimi:beta"); } catch (e) {} })();
+const CLOUD_OK = !NATIVE && (function () { try { return localStorage.getItem("hedefTakvimi:beta") === "1" || !!localStorage.getItem("hedefTakvimi:sync") && JSON.parse(localStorage.getItem("hedefTakvimi:sync")).uid; } catch (e) { return false; } })();
+const syncOn = () => !!(user && CS.on && S);
+function fb() {
+  if (fbP) return fbP;
+  fbP = import("./vendor/firebase-13.4.0.mjs").then(m => {
+    FB = m; const app = FB.initializeApp(FBCFG); auth = FB.getAuth(app); db = FB.getFirestore(app);
+    auth.languageCode = (S && S.settings.lang) || "tr";
+    FB.onAuthStateChanged(auth, u => {
+      user = u;
+      if (u) { if (CS.uid && CS.uid !== u.uid) { CS.h = {}; CS.u = {}; CS.e = {}; } CS.uid = u.uid; CS.mail = u.email || ""; csSave(); if (CS.on) startSync(); }
+      else stopSync();
+      renderAcct();
+    });
+    return FB;
+  }).catch(e => { fbP = null; throw e; });
+  return fbP;
+}
+// a "unit" is one syncable piece: settings, the rest (months/years/invest…), or one day
+function units() {
+  const o = {}; if (!S) return o;
+  o.set = JSON.stringify(S.settings);
+  const rest = {}; for (const k in S) if (k !== "settings" && k !== "days") rest[k] = S[k]; o.meta = JSON.stringify(rest);
+  for (const k in S.days) o["d" + k] = JSON.stringify(S.days[k]);
+  return o;
+}
+const loc = id => id === "set" || id === "meta" ? ["core", id] : ["m-" + id.slice(1, 8), id.slice(1)];
+function markDirty() {
+  if (!syncOn()) return; const cur = units(), now = Date.now();
+  for (const id of new Set([...Object.keys(cur), ...Object.keys(CS.h)])) { const v = id in cur ? cur[id] : null; if (CS.h[id] !== v && !(v === null && CS.h[id] === undefined) && !CS.e[id]) CS.e[id] = now; }
+  csSave(); clearTimeout(pushT); pushT = setTimeout(push, 1200); setSync("busy");
+}
+window.__htSync = markDirty;
+async function push() {
+  if (!syncOn()) return;
+  const cur = units(), docs = {}, sent = {};
+  for (const id of new Set([...Object.keys(cur), ...Object.keys(CS.h)])) {
+    const v = id in cur ? cur[id] : null; if (CS.h[id] === v || (v === null && CS.h[id] === undefined)) { delete CS.e[id]; continue; }
+    const t = CS.e[id] || Date.now(); const [dn, f] = loc(id); (docs[dn] = docs[dn] || {})[f] = { v, t, by: CS.dev }; sent[id] = [v, t];
+  }
+  if (!Object.keys(docs).length) { setSync("ok"); return; }
+  if (!navigator.onLine) { setSync("off"); return; }
+  try {
+    const b = FB.writeBatch(db); for (const dn in docs) b.set(FB.doc(db, "users", user.uid, "data", dn), { u: docs[dn] }, { merge: true });
+    await b.commit();
+    for (const id in sent) { CS.h[id] = sent[id][0]; CS.u[id] = sent[id][1]; if (CS.e[id] && CS.e[id] <= sent[id][1]) delete CS.e[id]; }
+    CS.last = Date.now(); csSave(); setSync("ok");
+  } catch (e) { setSync("err"); }
+}
+function applyUnit(id, v) {
+  if (id === "set") { if (v) S.settings = JSON.parse(v); }
+  else if (id === "meta") { if (v) { const r = JSON.parse(v); for (const k in S) if (k !== "settings" && k !== "days") delete S[k]; Object.assign(S, r); } }
+  else { const k = id.slice(1); if (v === null) delete S.days[k]; else S.days[k] = JSON.parse(v); }
+}
+function refreshView() {
+  const a = document.activeElement; if (a && /INPUT|TEXTAREA/.test(a.tagName) && $("app").contains(a)) { pendingRefresh = true; return; }
+  pendingRefresh = false; applyTheme(); applyLang(S.settings.lang); MLIST = [];
+  if (view === "week") renderWeek(); else show(view);
+}
+document.addEventListener("focusout", () => setTimeout(() => { if (pendingRefresh && !($("app").contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) refreshView(); }, 50));
+function startSync() {
+  if (unsub || !user || !S) return;
+  if (!Object.keys(CS.h).length) { CS.e = {}; for (const id in units()) CS.e[id] = 1; csSave(); } // first time on this device: the account's copy wins, local-only items are added
+  firstSnap = true; setSync("busy");
+  unsub = FB.onSnapshot(FB.collection(db, "users", user.uid, "data"), snap => {
+    let changed = false; const cur = units();
+    snap.docChanges().forEach(c => {
+      if (c.type === "removed") return; const dn = c.doc.id, u = c.doc.data().u || {};
+      for (const f in u) {
+        const r = u[f]; if (!r || typeof r.t !== "number") continue; const id = dn === "core" ? f : "d" + f;
+        if ((CS.u[id] || 0) >= r.t) continue;
+        const lv = id in cur ? cur[id] : null;
+        if (lv === r.v) { CS.h[id] = r.v; CS.u[id] = r.t; delete CS.e[id]; continue; }
+        if (CS.e[id] && CS.e[id] > r.t) continue; // our unsent edit is newer: keep it, push will send it
+        try { applyUnit(id, r.v); CS.h[id] = r.v; CS.u[id] = r.t; delete CS.e[id]; changed = true; } catch (e) {}
+      }
+    });
+    csSave();
+    if (changed) { saveNow(); refreshView(); }
+    if (firstSnap) { firstSnap = false; push(); } else if (!snap.metadata.hasPendingWrites) setSync(Object.keys(CS.e).length ? "busy" : "ok");
+  }, () => setSync("err"));
+}
+function stopSync() { if (unsub) { unsub(); unsub = null; } }
+addEventListener("online", () => { if (syncOn()) push(); });
+function setSync(st) { syncState = st; const e = $("acSync"); if (!e) return;
+  e.textContent = st === "busy" ? t("acBusy") : st === "off" ? t("acOffline") : st === "err" ? t("acErr") : CS.last ? t("acLast", { t: new Date(CS.last).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }) }) : t("acOk");
+  e.dataset.s = st; }
+// --- UI ---
+const INAPP_UA = /Instagram|FBAN|FBAV|FB_IAB|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Snapchat|Twitter/i.test(navigator.userAgent || "");
+function renderAcct() {
+  const c = $("acctCard"); if (!c) return; c.hidden = !CLOUD_OK;
+  const inn = !!user; $("acOut").hidden = inn; $("acIn").hidden = !inn;
+  $("acGoogle").hidden = INAPP_UA; $("acInapp").hidden = !INAPP_UA;
+  if (inn) { $("acWho").textContent = t("acWho", { e: user.email || user.displayName || "" }); $("acOn").setAttribute("aria-checked", CS.on ? "true" : "false"); $("acSync").hidden = !CS.on; setSync(syncState || "ok"); }
+  else if (CS.uid && !FB) { $("acMsg").textContent = t("acLoading"); }
+}
+async function afterSignIn() { CS.on = true; csSave(); if (user) startSync(); renderAcct(); toast(t("acHello")); }
+$("acGoogle").onclick = async () => {
+  $("acMsg").textContent = "";
+  try { await fb(); const p = new FB.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); await FB.signInWithPopup(auth, p); await afterSignIn(); }
+  catch (e) { const c = (e && e.code) || ""; if (/popup-closed|cancelled-popup/.test(c)) return; $("acMsg").textContent = /popup-blocked|operation-not-supported|web-storage/.test(c) ? t("acPopupErr") : t("acErrGeneric"); }
+};
+$("acMailForm").onsubmit = async e => {
+  e.preventDefault(); const m = $("acMail").value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) { $("acMail").focus(); return; }
+  $("acMsg").textContent = t("acSending");
+  try { await fb(); await FB.sendSignInLinkToEmail(auth, m, { url: location.origin + location.pathname + "?beta=1", handleCodeInApp: true }); localStorage.setItem(MAILKEY, m); $("acMsg").textContent = t("acSent", { e: m }); $("acPaste").hidden = false; }
+  catch (err) { $("acMsg").textContent = t("acErrGeneric"); }
+};
+async function linkSignIn(url) {
+  await fb(); if (!FB.isSignInWithEmailLink(auth, url)) return false;
+  let m = ""; try { m = localStorage.getItem(MAILKEY) || ""; } catch (e) {}
+  if (!m) m = (prompt(t("acAskMail")) || "").trim(); if (!m) return false;
+  await FB.signInWithEmailLink(auth, m, url); try { localStorage.removeItem(MAILKEY); } catch (e) {}
+  await afterSignIn(); return true;
+}
+$("acPaste").onsubmit = async e => { e.preventDefault(); const u = $("acPasteIn").value.trim(); if (!u) return;
+  try { if (await linkSignIn(u)) { $("acPasteIn").value = ""; $("acPaste").hidden = true; $("acMsg").textContent = ""; } else $("acMsg").textContent = t("acBadLink"); } catch (err) { $("acMsg").textContent = t("acBadLink"); } };
+$("acOn").onclick = () => { CS.on = !CS.on; csSave(); if (CS.on) startSync(); else { stopSync(); setSync(""); } renderAcct(); };
+$("acNow").onclick = () => { if (syncOn()) { markDirty(); push(); } };
+$("acOutBtn").onclick = async () => { try { stopSync(); CS.on = false; CS.h = {}; CS.u = {}; CS.e = {}; delete CS.uid; csSave(); await FB.signOut(auth); } catch (e) {} renderAcct(); toast(t("acBye")); };
+let delArm = false;
+$("acDel").onclick = async () => {
+  if (!delArm) { delArm = true; $("acDel").textContent = t("acDelConfirm"); return; } delArm = false; $("acDel").textContent = t("acDel");
+  try {
+    stopSync(); const qs = await FB.getDocs(FB.collection(db, "users", user.uid, "data")); for (const d of qs.docs) await FB.deleteDoc(d.ref);
+    await FB.deleteUser(user); CS.on = false; CS.h = {}; CS.u = {}; CS.e = {}; delete CS.uid; csSave(); renderAcct(); toast(t("acDeleted"));
+  } catch (e) { $("acMsg").textContent = (e && e.code === "auth/requires-recent-login") ? t("acRelogin") : t("acErrGeneric"); if (CS.on) startSync(); }
+};
+// resume a signed-in device, or finish an email-link sign-in that opened this page
+(function () {
+  if (!CLOUD_OK) return;
+  const url = location.href;
+  if (/[?&]oobCode=/.test(url) && /[?&]mode=signIn/.test(url)) {
+    fb().then(() => linkSignIn(url)).catch(() => toast(t("acBadLink"))).finally(() => { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} });
+  } else if (CS.uid) fb().catch(() => {});
+})();
+
 // ---------- navigation ----------
 const VIEWS = { today: "v-today", week: "v-week", cal: "v-cal", goals: "v-goals", set: "v-set" };
 let view = "today";
@@ -780,6 +925,9 @@ function wizard(redo) {
         const xm = el("p", "hint c"); xm.setAttribute("role", "status");
         fi.onchange = async () => { const f = fi.files[0]; fi.value = ""; if (!f) return; if (await pickImport(f)) { close(); toast(t("xferDone")); } else xm.textContent = t("importBad"); };
         card.append(xb, fi, el("p", "hint c wxh", t("xferWelcomeH")), xm);
+        if (CLOUD_OK) { const ab = el("button", "wxfer", t("acWelcome")); ab.type = "button";
+          ab.onclick = () => { S = fresh(lang, A.name); saveNow(); close(); applyLang(lang); renderAll(); show("set"); setTimeout(() => { const c = $("acctCard"); if (c) c.scrollIntoView({ block: "start", behavior: "smooth" }); }, 80); };
+          card.append(ab); }
       }
     } else if (step === "goal") {
       card.append(el("h2", "wq", t("qGoal")), el("p", "hint c", t("qGoalH")));
