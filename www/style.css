@@ -488,3 +488,11 @@ html[data-pat=waves] body{background-size:28px 16px,auto,auto,auto}
 .acsync[data-s=err],.acsync[data-s=off]{color:var(--today)}
 @keyframes acspin{to{transform:rotate(360deg)}}
 #acDel{all:unset;cursor:pointer;color:var(--soft);font-size:.82rem;text-decoration:underline;margin-top:10px;display:inline-block}
+
+/* forgot yesterday */
+.ybar{display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:10px;padding:12px 12px 12px 14px;margin:0 0 14px;border-radius:16px;
+  background:linear-gradient(135deg,rgba(255,159,67,.16),rgba(245,197,90,.08));border:1px solid rgba(255,159,67,.45);transform-origin:top center;animation:instIn .7s cubic-bezier(.2,.9,.25,1.2) both}
+.ybar .yi{font-size:1.6rem}.ybar .it{display:grid;gap:2px;min-width:0}.ybar .it b{font-size:.92rem}.ybar .it span{font-size:.78rem;color:var(--soft)}.ybar .btn{padding:9px 12px;white-space:nowrap}
+.pastnote{margin:0 0 12px;padding:9px 12px;border-radius:12px;font-size:.82rem;color:var(--fg);background:rgba(var(--hi),.05);border:1px dashed var(--line)}
+@media (max-width:420px){.ybar{grid-template-columns:auto 1fr auto}.ybar .btn{grid-column:2/4;justify-self:start}.ybar .ix{grid-row:1;grid-column:3}}
+@media (prefers-reduced-motion:reduce){.ybar{animation:none}}

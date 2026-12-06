@@ -246,7 +246,7 @@ function renderToday() {
   const tc = $("tChecks"); tc.textContent = "";
   (v.tasks || []).forEach(task => tc.appendChild(checkRow((task.time ? task.time + " · " : "") + task.t, task.done, () => { task.done = !task.done; changed(); }, () => { const x = ensureDay(sel); x.tasks = x.tasks.filter(y => y.id !== task.id); cleanDay(sel); changed(); }, styleOf(task.t))));
   $("planEmpty").hidden = !!(v.tasks && v.tasks.length);
-  renderQuote();
+  renderQuote(); renderYesterday(isToday);
   for (const f of ["wake", "sleep", "note"]) { const e = $(f); if (document.activeElement !== e) e.value = v[f] || ""; }
   // hero
   const s = state(sel); const hsel = habitsOn(sel); const total = hsel.length + (v.tasks || []).length;
@@ -276,6 +276,22 @@ function renderQuote() {
   card.classList.remove("qin", "qflip"); if (qAnim) { void card.offsetWidth; card.classList.add(qAnim); qAnim = ""; }
 }
 $("qNext").onclick = () => { haptic(); qOff++; qAnim = "qflip"; renderQuote(); };
+// forgot to tick yesterday? offer to go back (past days are fully editable)
+function renderYesterday(isToday) {
+  const bar = $("yBar"), note = $("pastNote"); const y = new Date(today); y.setDate(y.getDate() - 1); const yk = key(y);
+  const past = parse(sel) < today; note.hidden = !past;
+  if (past) note.textContent = t("pastNote", { d: parse(sel).toLocaleDateString(locale(), { day: "numeric", month: "long" }) });
+  let show = false, left = 0;
+  if (isToday && y >= start() && S.settings.yHide !== yk) {
+    const v = day(yk) || {}, hs = habitsOn(yk);
+    left = hs.filter(h => !(v.h && v.h[h.id])).length + (v.tasks || []).filter(x => !x.done).length;
+    show = left > 0 && state(yk) !== 2 && (hs.length + (v.tasks || []).length) > 0;
+  }
+  bar.hidden = !show;
+  if (show) $("yTitle").textContent = t("yBarT", { d: y.toLocaleDateString(locale(), { day: "numeric", month: "long" }), n: left });
+}
+$("yGo").onclick = () => { const y = new Date(today); y.setDate(y.getDate() - 1); sel = key(y); renderToday(); scrollTo({ top: 0, behavior: "smooth" }); };
+$("yX").onclick = () => { const y = new Date(today); y.setDate(y.getDate() - 1); S.settings.yHide = key(y); save(); renderToday(); };
 function shiftDay(n) { const d = parse(sel); d.setDate(d.getDate() + n); if (d < start()) return; sel = key(d); renderToday(); }
 $("dareBtn").onclick = () => { haptic(); shareCard(); };
 $("dPrev").onclick = () => shiftDay(-1); $("dNext").onclick = () => shiftDay(1); $("dToday").onclick = () => { sel = key(today); renderToday(); };
