@@ -801,9 +801,21 @@ function refreshView() {
 document.addEventListener("focusout", () => setTimeout(() => { if (pendingRefresh && !($("app").contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) refreshView(); }, 50));
 function startSync() {
   if (unsub || !user || !S) return;
-  if (!Object.keys(CS.h).length) { CS.e = {}; for (const id in units()) CS.e[id] = 1; csSave(); } // first time on this device: the account's copy wins, local-only items are added
+  const freshDev = !Object.keys(CS.h).length;
   firstSnap = true; setSync("busy");
   unsub = FB.onSnapshot(FB.collection(db, "users", user.uid, "data"), snap => {
+    if (firstSnap && freshDev) {
+      // first sync on this device: whichever side has more days (this device or the account) wins on conflicts; nothing is deleted, items only on one side are kept
+      let remoteDays = 0; snap.docs.forEach(d => { if (d.id !== "core") remoteDays += Object.keys(d.data().u || {}).length; });
+      const localWins = Object.keys(S.days || {}).length > remoteDays, w = localWins ? Date.now() : 1;
+      CS.e = {}; for (const id in units()) CS.e[id] = w;
+      // settings separately: keep this device's plan if it answered the questions and the account's copy didn't (or has fewer habits)
+      try { const core = snap.docs.find(d => d.id === "core"), rs = core && core.data().u && core.data().u.set && core.data().u.set.v ? JSON.parse(core.data().u.set.v) : null;
+        const score = x => (x && x.answers && x.answers.yes ? 100 : 0) + ((x && x.habits) || []).length + (x && x.name ? 5 : 0);
+        if (!rs || score(S.settings) > score(rs)) { CS.e.set = Date.now(); CS.e.meta = Math.max(CS.e.meta || 0, Date.now()); } else { CS.e.set = 1; }
+      } catch (e) {}
+      csSave();
+    }
     let changed = false; const cur = units();
     snap.docChanges().forEach(c => {
       if (c.type === "removed") return; const dn = c.doc.id, u = c.doc.data().u || {};
@@ -839,13 +851,13 @@ async function afterSignIn() { CS.on = true; csSave(); if (user) startSync(); re
 $("acGoogle").onclick = async () => {
   $("acMsg").textContent = "";
   try { await fb(); const p = new FB.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); await FB.signInWithPopup(auth, p); await afterSignIn(); }
-  catch (e) { const c = (e && e.code) || ""; if (/popup-closed|cancelled-popup/.test(c)) return; $("acMsg").textContent = /popup-blocked|operation-not-supported|web-storage/.test(c) ? t("acPopupErr") : t("acErrGeneric"); }
+  catch (e) { const c = (e && e.code) || ""; if (/popup-closed|cancelled-popup/.test(c)) return; $("acMsg").textContent = /popup-blocked|operation-not-supported|web-storage|internal-error/.test(c) ? t("acPopupErr") : t("acErrGeneric") + (c ? " (" + c + ")" : ""); }
 };
 $("acMailForm").onsubmit = async e => {
   e.preventDefault(); const m = $("acMail").value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) { $("acMail").focus(); return; }
   $("acMsg").textContent = t("acSending");
   try { await fb(); await FB.sendSignInLinkToEmail(auth, m, { url: location.origin + location.pathname + "?beta=1", handleCodeInApp: true }); localStorage.setItem(MAILKEY, m); $("acMsg").textContent = t("acSent", { e: m }); $("acPaste").hidden = false; }
-  catch (err) { $("acMsg").textContent = t("acErrGeneric"); }
+  catch (err) { $("acMsg").textContent = t("acErrGeneric") + (err && err.code ? " (" + err.code + ")" : ""); }
 };
 async function linkSignIn(url) {
   await fb(); if (!FB.isSignInWithEmailLink(auth, url)) return false;
